@@ -5,13 +5,13 @@ Wtyczka Enigma2, która pokazuje oceny filmów i seriali z [filmweb.pl](https://
 - dopisuje ocenę do opisu audycji (przycisk INFO/EPG),
 - ma własne okno z oceną, wykresem rozkładu głosów, opisem i najpopularniejszymi opiniami,
 - pozwala wybrać inny wynik albo wpisać tytuł ręcznie,
-- potrafi się zaktualizować z wydań w tym repozytorium.
+- potrafi się zaktualizować z tego repozytorium.
 
 Wymaga OpenATV 7.0 lub nowszego.
 
 ## Instalacja
 
-Pobierz plik `.ipk` z [najnowszego wydania](https://github.com/bzyk83/Filmweb-by-Bzyk83/releases/latest), skopiuj go do `/tmp` na dekoderze i wpisz w terminalu:
+Pobierz plik `.ipk` o najwyższym numerze z katalogu [dist](dist), skopiuj go do `/tmp` na dekoderze i wpisz w terminalu:
 
 ```
 opkg install /tmp/enigma2-plugin-extensions-filmweb_*_all.ipk
@@ -36,6 +36,6 @@ python3 -m unittest discover tests   # testy, wymagają pakietu twisted
 sh build_ipk.sh                      # buduje paczkę .ipk
 ```
 
-Nowa wersja: zmień numer w `src/Filmweb/version.py`, zbuduj paczkę i dodaj ją do wydania z tagiem `vX.Y`.
+Nowa wersja: zmień numer w `src/Filmweb/version.py`, opisz zmiany w `NOTES.txt`, uruchom `sh build_ipk.sh` i wyślij wszystko razem z katalogiem `dist` do gałęzi `main`. Od tej chwili wtyczki na dekoderach widzą aktualizację.
 
 Filmweb nie udostępnia oficjalnego API. Wtyczka korzysta z adresów używanych przez jego stronę, więc po zmianach w serwisie może wymagać poprawki. Projekt nie jest powiązany z Filmwebem.

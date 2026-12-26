@@ -1,0 +1,3 @@
+- wykres rozkładu ocen
+- zakładka z najpopularniejszymi opiniami
+- aktualizacja z menu wtyczki

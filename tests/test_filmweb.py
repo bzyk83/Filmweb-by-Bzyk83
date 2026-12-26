@@ -138,35 +138,33 @@ class FindTest(unittest.TestCase):
 
 
 class UpdaterTest(unittest.TestCase):
-	def release(self, tag, url=updater.DOWNLOADS + "v9.0/x_9.0_all.ipk", digest=None):
-		data = {"tag_name": tag, "body": "Nowości", "assets": [{"name": "x_9.0_all.ipk", "browser_download_url": url, "digest": digest}]}
+	def latest(self, version, file="x_9.0_all.ipk"):
+		data = {"version": version, "file": file, "sha256": "00", "notes": "Nowości"}
 		return mock.patch.object(updater, "read", return_value=json.dumps(data).encode())
 
 	def test_versions(self):
 		self.assertGreater(updater.versionTuple("1.10"), updater.versionTuple("1.9"))
-		with self.release("v9.0"):
-			self.assertEqual(updater.newerRelease().version, "9.0")
-		with self.release("v" + updater.VERSION):
-			self.assertIsNone(updater.newerRelease())
-		with self.release("v0.1"):
-			self.assertIsNone(updater.newerRelease())
+		self.assertGreater(updater.versionTuple("1.2.1"), updater.versionTuple("1.2"))
+		with self.latest("9.0"):
+			self.assertEqual(updater.newerRelease().url, updater.DIST + "x_9.0_all.ipk")
+		for version in (updater.VERSION, "0.1"):
+			with self.latest(version):
+				self.assertIsNone(updater.newerRelease())
 
-	def test_foreign_address_is_rejected(self):
-		with self.release("v9.0", url="https://example.com/x_all.ipk"), self.assertRaises(updater.UpdateError):
+	def test_bad_answer(self):
+		with mock.patch.object(updater, "read", return_value=b"<html>"), self.assertRaises(updater.UpdateError):
 			updater.newerRelease()
 
 	def test_download(self):
 		content = b"!<arch>\nabc"
-		digest = "sha256:" + updater.sha256(content).hexdigest()
+		digest = updater.sha256(content).hexdigest()
 		with tempfile.TemporaryDirectory() as folder, mock.patch.object(updater, "PACKAGE", folder + "/x.ipk"):
 			with mock.patch.object(updater, "read", return_value=content):
 				updater.downloadRelease(updater.Release("9.0", "", digest, ""))
 				with open(folder + "/x.ipk", "rb") as package:
 					self.assertEqual(package.read(), content)
 				with self.assertRaises(updater.UpdateError):
-					updater.downloadRelease(updater.Release("9.0", "", "sha256:00", ""))
-			with mock.patch.object(updater, "read", return_value=b"<html>"), self.assertRaises(updater.UpdateError):
-				updater.downloadRelease(updater.Release("9.0", "", "", ""))
+					updater.downloadRelease(updater.Release("9.0", "", "00", ""))
 
 
 # --- Atrapy Enigmy2 ---
