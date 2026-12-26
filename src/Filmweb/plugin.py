@@ -21,7 +21,7 @@ from Screens.Setup import Setup
 from Screens.Standby import QUIT_RESTART, TryQuitMainloop
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 
-from .filmweb import FilmwebClient, FilmwebError, cleanTitle, formatCount, formatRate
+from .filmweb import FilmwebClient, FilmwebError, cleanTitle, formatCount, formatRate, formatShare
 from .updater import PACKAGE, UpdateError, downloadRelease, installedVersion, newerRelease
 from .version import VERSION
 
@@ -31,6 +31,7 @@ config.plugins.filmweb.showCritics = ConfigYesNo(default=True)
 config.plugins.filmweb.checkUpdates = ConfigYesNo(default=True)
 
 LOOKUP_DELAY = 600  # ms; przy szybkim przeglądaniu EPG nie pytamy o każdą audycję.
+MAX_CAST = 20
 MIN_FILM_DURATION = 60 * 60  # s; krótsze audycje mogą być najwyżej serialem.
 MIN_SERIES_DURATION = 15 * 60
 SKIPPED_GENRES = (2, 4)  # Rodzaje DVB: wiadomości i sport.
@@ -136,28 +137,39 @@ class FilmwebScreen(Screen):
 		<widget name="subtitle" position="20,58" size="960,28" font="Regular;20" noWrap="1" />
 		<widget name="rate" position="20,100" size="180,80" font="Regular;64" foregroundColor="#00ffc200" valign="center" />
 		<widget name="votes" position="205,100" size="365,80" font="Regular;22" valign="center" />
-		<widget name="bar1" position="586,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="1" position="580,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar2" position="626,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="2" position="620,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar3" position="666,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="3" position="660,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar4" position="706,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="4" position="700,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar5" position="746,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="5" position="740,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar6" position="786,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="6" position="780,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar7" position="826,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="7" position="820,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar8" position="866,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="8" position="860,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar9" position="906,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="9" position="900,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="bar10" position="946,95" size="28,82" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="10" position="940,180" size="40,22" font="Regular;16" halign="center" transparent="1" />
-		<widget name="tab" position="20,212" size="960,28" font="Regular;20" foregroundColor="#00ffc200" />
-		<widget name="description" position="20,246" size="960,288" font="Regular;22" />
+		<eLabel text="Procent głosów na oceny od 1 do 10" position="580,90" size="400,20" font="Regular;16" halign="center" transparent="1" />
+		<widget name="share1" position="580,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar1" position="586,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="1" position="580,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share2" position="620,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar2" position="626,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="2" position="620,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share3" position="660,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar3" position="666,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="3" position="660,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share4" position="700,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar4" position="706,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="4" position="700,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share5" position="740,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar5" position="746,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="5" position="740,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share6" position="780,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar6" position="786,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="6" position="780,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share7" position="820,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar7" position="826,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="7" position="820,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share8" position="860,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar8" position="866,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="8" position="860,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share9" position="900,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar9" position="906,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="9" position="900,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share10" position="940,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar10" position="946,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="10" position="940,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="tab" position="20,226" size="960,28" font="Regular;20" foregroundColor="#00ffc200" />
+		<widget name="description" position="20,258" size="960,280" font="Regular;22" />
 		<eLabel position="20,548" size="5,40" backgroundColor="#00c00000" />
 		<widget source="key_red" render="Label" position="32,548" size="200,40" font="Regular;20" valign="center" />
 		<eLabel position="260,548" size="5,40" backgroundColor="#0000a000" />
@@ -185,7 +197,8 @@ class FilmwebScreen(Screen):
 		self["votes"] = Label()
 		for note in range(1, 11):
 			self["bar%d" % note] = ProgressBar()
-		self["tab"] = Label("Opis")
+			self["share%d" % note] = Label()
+		self["tab"] = Label()
 		self["description"] = ScrollLabel()
 		self["key_red"] = StaticText("Zamknij")
 		self["key_green"] = StaticText("Inne wyniki")
@@ -255,6 +268,7 @@ class FilmwebScreen(Screen):
 	def showMovie(self, result):
 		self.lastResult = result
 		self.infoText = ""
+		self.tokens.pop("extras", None)
 		if not result:
 			self["title"].setText(self.query)
 			self["subtitle"].setText("")
@@ -279,25 +293,50 @@ class FilmwebScreen(Screen):
 			votes += "\nKrytycy: %s (%s)" % (formatRate(movie.criticsRate), formatCount(movie.criticsCount))
 		self["votes"].setText(votes)
 		self.showVotes(movie.votes)
-		text = [details.get("plotOrDescriptionSynopsis") or "Brak opisu."]
-		for label, key in (("Reżyseria", "directors"), ("Obsada", "mainCast")):
-			names = ", ".join(person["name"] for person in details.get(key) or [] if person.get("name"))
-			if names:
-				text.append("%s: %s" % (label, names))
-		self.infoText = "\n\n".join(text)
+		cast = [(person["name"], "") for person in details.get("mainCast") or [] if person.get("name")]
+		self.infoText = self.formatInfo(details, "", cast)
 		self.showInfo()
+		# Pełny opis i obsada to osobne zapytania, więc okno nie czeka na nie z pokazaniem oceny.
+		self.run("extras", self.showExtras, None, self.loadExtras, movie, cast)
+
+	@staticmethod
+	def loadExtras(movie, cast):
+		description = ""
+		try:
+			description = client.description(movie.id)
+			cast = client.cast(movie.id, movie.type) or cast
+		except FilmwebError as err:
+			print("[Filmweb] %s" % err)  # Zostaje to, co udało się pobrać.
+		return description, cast
+
+	def showExtras(self, result):
+		self.infoText = self.formatInfo(self.lastResult[1], *result)
+		if not self.opinionsShown:
+			self["description"].setText(self.infoText)
+
+	@staticmethod
+	def formatInfo(details, description, cast):
+		text = [description or details.get("plotOrDescriptionSynopsis") or "Brak opisu."]
+		directors = ", ".join(person["name"] for person in details.get("directors") or [] if person.get("name"))
+		if directors:
+			text.append("Reżyseria: %s" % directors)
+		if cast:
+			text.append("Obsada:\n%s" % "\n".join("%s - %s" % (person, role) if role else person for person, role in cast[:MAX_CAST]))
+		return "\n\n".join(text)
 
 	def showVotes(self, votes):
 		highest = max(votes) or 1
+		total = sum(votes)
 		for note, count in enumerate(votes, 1):
 			self["bar%d" % note].setValue(int(round(100.0 * count / highest)))
+			self["share%d" % note].setText(formatShare(count, total) if total else "")
 
 	# Zakładki
 
 	def showInfo(self):
 		self.tokens.pop("opinions", None)
 		self.opinionsShown = False
-		self["tab"].setText("Opis")
+		self["tab"].setText("Opis i obsada  (góra/dół: przewijanie)")
 		self["key_blue"].setText("Opinie")
 		self["description"].setText(self.infoText)
 
@@ -307,7 +346,7 @@ class FilmwebScreen(Screen):
 		elif self.lastResult:
 			movie = self.lastResult[0]
 			self.opinionsShown = True
-			self["tab"].setText("Najpopularniejsze opinie")
+			self["tab"].setText("Najpopularniejsze opinie  (góra/dół: przewijanie)")
 			self["key_blue"].setText("Opis")
 			self["description"].setText("Pobieram opinie...")
 			self.run("opinions", self.showOpinions, self["description"].setText, client.opinions, movie.id, movie.type)

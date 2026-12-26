@@ -142,6 +142,14 @@ class Movie:
 		return "%s - %s" % (text, self.fullTitle())
 
 
+def formatShare(count, total):
+	"""Udział głosów w procentach, np. na słupku wykresu."""
+	if not count or not total:
+		return "0%"
+	share = 100.0 * count / total
+	return "%d%%" % round(share) if share >= 1 else "<1%"
+
+
 class Opinion:
 	def __init__(self, user, rate, date, likes, text):
 		self.user = user
@@ -157,6 +165,21 @@ _EMOJI = re.compile("[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f\u200d]")  # Czcio
 def _property(html, name):
 	match = re.search(r'itemprop="%s"[^>]*\bcontent="([^"]*)"' % name, html)
 	return unescape(match.group(1)).strip() if match else ""
+
+
+def _plain(html):
+	return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+def parseCast(page):
+	"""Pary (aktor, rola) w kolejności ze strony obsady."""
+	cast = []
+	for item in re.split(r'class="castRoleListElement__header"', page)[1:]:
+		person = re.search(r"data-person-source[^>]*>(.*?)</a>", item, re.DOTALL)
+		role = re.search(r'class="castRoleListElement__roles">(.*?)</div>', item, re.DOTALL)
+		if person:
+			cast.append((_plain(person.group(1)), _plain(role.group(1)) if role else ""))
+	return cast
 
 
 def parseOpinions(page):
@@ -247,6 +270,14 @@ class FilmwebClient:
 
 	def details(self, movieId):
 		return self._get("/film/%d/preview" % movieId) or {}
+
+	def description(self, movieId):
+		"""Pełny opis fabuły, bez znaczników w rodzaju [person=87]Keanu Reeves[/person]."""
+		text = (self._get("/film/%d/description" % movieId) or {}).get("synopsis") or ""
+		return re.sub(r"\n\s*\n+", "\n\n", re.sub(r"\[/?[a-z]+(?:=[^\]]*)?\]", "", text)).strip()
+
+	def cast(self, movieId, kind="film"):
+		return self._cached("%s/%s/x-1-%d/cast/actors" % (SITE, kind, movieId), parseCast) or []
 
 	def opinions(self, movieId, kind="film"):
 		"""Najpopularniejsze opinie. Nie ma ich w API, więc pochodzą ze strony tytułu."""

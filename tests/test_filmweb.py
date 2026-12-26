@@ -39,7 +39,15 @@ PAGE = '<meta itemprop="ratingValue" content="7.4"/>' + "".join([
 ])
 
 
+CAST = """<div class="castRoleListElement__header"><a href="/person/x" data-person-source>Keanu Reeves</a><div class="castRoleListElement__roles">
+<span data-role-source><a href="/character/x" class="link"> Neo </a></span></div></div>
+<div class="castRoleListElement__header"><a href="/person/y" data-person-source>Ada N&oacute;żka</a><div class="castRoleListElement__roles"><span data-n-id="1">Wyrocznia</span></div></div>
+<div class="castRoleListElement__header"><a href="/person/z" data-person-source>Jan Kot</a><div class="castRoleListElement__roles"></div></div>"""
+
+
 def fakeFetch(url):
+	if url.endswith("/cast/actors"):
+		return CAST
 	if url.endswith("/opinie"):
 		return PAGE
 	data = fakeApi(url[len(filmweb.API):])
@@ -58,6 +66,8 @@ def fakeApi(path):
 		return {"count": 872129, "rate": 7.60197, "countVote1": 15656, "countVote8": 226219, "countVote10": 113110}
 	if path.endswith("/preview"):
 		return {"genres": [{"name": {"text": "Sci-Fi"}}], "duration": 136, "directors": [{"name": "Lana Wachowski"}], "plotOrDescriptionSynopsis": "Haker poznaje prawdę."}
+	if path.endswith("/description"):
+		return {"synopsis": "Neo ([person=87]Keanu Reeves[/person]) jest hakerem.\r\n\r\n\r\n"} if "/628/" in path else None
 	raise AssertionError(path)
 
 
@@ -127,6 +137,9 @@ class FindTest(unittest.TestCase):
 	def test_not_json(self):
 		with self.assertRaises(FilmwebError):
 			FilmwebClient(lambda url: "<html>").find("Matrix")
+
+	def test_share(self):
+		self.assertEqual([filmweb.formatShare(n, 1000) for n in (0, 4, 10, 275)], ["0%", "<1%", "1%", "28%"])
 
 	def test_opinions(self):
 		opinions = parseOpinions(PAGE)
@@ -377,7 +390,8 @@ class PluginTest(unittest.TestCase):
 		self.assertEqual(screen["rate"].text, "7,6")
 		self.assertIn("Krytycy: 8,1", screen["votes"].text)
 		self.assertIn("The Matrix  |  Sci-Fi  |  136 min", screen["subtitle"].text)
-		self.assertIn("Reżyseria: Lana Wachowski", screen["description"].text)
+		self.assertEqual(screen["description"].text,
+			"Neo (Keanu Reeves) jest hakerem.\n\nReżyseria: Lana Wachowski\n\nObsada:\nKeanu Reeves - Neo\nAda Nóżka - Wyrocznia\nJan Kot")
 		screen.chooseResult()
 		self.flush()
 		results = screen.session.openWithCallback.call_args[1]["list"]
@@ -392,6 +406,7 @@ class PluginTest(unittest.TestCase):
 	def test_chart_and_opinions(self):
 		screen = self.window("Matrix", "USA 1999")
 		self.assertEqual([screen["bar%d" % note].value for note in (1, 2, 8, 10)], [7, 0, 100, 50])
+		self.assertEqual([screen["share%d" % note].text for note in (1, 2, 8, 10)], ["4%", "0%", "64%", "32%"])
 		screen.switchTab()
 		self.flush()
 		text = screen["description"].text
@@ -399,11 +414,19 @@ class PluginTest(unittest.TestCase):
 		self.assertIn("9/10  Zdrajca  (2026-03-13, polubienia: 44)\n[Opinia zdradza", text)
 		self.assertIn("bez oceny  BezOceny", text)
 		screen.switchTab()
-		self.assertTrue(screen["description"].text.startswith("Haker"))
+		self.assertTrue(screen["description"].text.startswith("Neo (Keanu"))
 		screen.switchTab()
 		screen.switchTab()
 		self.flush()  # Opinie przyszły po powrocie do opisu.
-		self.assertTrue(screen["description"].text.startswith("Haker"))
+		self.assertTrue(screen["description"].text.startswith("Neo (Keanu"))
+
+	def test_extras_fail_quietly(self):
+		def fetch(url):
+			if url.endswith(("/description", "/actors")):
+				raise FilmwebError("awaria")
+			return fakeFetch(url)
+		self.plugin.client = FilmwebClient(fetch)
+		self.assertTrue(self.window("Matrix")["description"].text.startswith("Haker poznaje"))
 
 	def test_update(self):
 		screen = self.window("Matrix")
