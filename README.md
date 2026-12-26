@@ -51,13 +51,6 @@ Potem zrestartuj GUI. Kolejne wersje zainstalujesz z okna wtyczki: **MENU > Spra
 | góra, dół | przewijanie |
 | MENU | program kanału, ustawienia i aktualizacja |
 
-## Dla programistów
-
-```
-python3 -m unittest discover tests   # testy, wymagają pakietu twisted
-sh build_ipk.sh                      # buduje paczkę .ipk
-```
-
-Nowa wersja: zmień numer w `src/Filmweb/version.py`, opisz zmiany w `NOTES.txt` i w sekcji „Najnowsza wersja” powyżej, uruchom `sh build_ipk.sh` i wyślij wszystko razem z katalogiem `dist` do gałęzi `main`. W `dist` zostaje tylko najnowsza paczka. Od tej chwili wtyczki na dekoderach widzą aktualizację.
+## Uwagi
 
 Filmweb nie udostępnia oficjalnego API. Wtyczka korzysta z adresów używanych przez jego stronę, więc po zmianach w serwisie może wymagać poprawki. Projekt nie jest powiązany z Filmwebem.
