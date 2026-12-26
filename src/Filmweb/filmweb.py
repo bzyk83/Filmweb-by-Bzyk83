@@ -1,0 +1,303 @@
+# -*- coding: utf-8 -*-
+"""Klient Filmwebu: czyszczenie tytułu z EPG, wyszukiwanie i pobieranie oceny.
+
+Ten moduł nie importuje niczego z Enigmy2, więc można go uruchomić na komputerze:
+    python3 filmweb.py "Matrix" "film science fiction, USA 1999"
+
+Filmweb nie ma oficjalnego API. Używane są te same adresy, z których korzysta
+strona www.filmweb.pl, więc mogą się zmienić bez zapowiedzi.
+"""
+import json
+import re
+import unicodedata
+from collections import OrderedDict
+from difflib import SequenceMatcher
+from html import unescape
+from threading import Lock
+from time import time
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+try:
+	from .version import VERSION
+except ImportError:  # Uruchomienie jako skrypt.
+	from version import VERSION
+
+SITE = "https://www.filmweb.pl"
+API = SITE + "/api/v1"
+HEADERS = {
+	"User-Agent": "Mozilla/5.0 (Linux; Enigma2) FilmwebRating/" + VERSION,
+	"Accept": "application/json",
+	"x-locale": "pl_PL",
+}
+TIMEOUT = 8
+CACHE_SIZE = 300
+CACHE_TTL = 12 * 3600
+MAX_CANDIDATES = 4  # Tyle wyników wyszukiwania sprawdzamy dokładnie (każdy to jedno zapytanie).
+MIN_SCORE = 80
+
+
+class FilmwebError(Exception):
+	"""Filmweb nie odpowiedział albo odpowiedział czymś niezrozumiałym."""
+
+
+# --- Tytuł i rok z EPG ------------------------------------------------------
+
+_BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+_EPISODE = re.compile(
+	r"[\s,.:;\-–]*\b(?:"
+	r"s\d{1,2}\s*[.,]?\s*e\d{1,3}"
+	r"|(?:sezon|seria|season)\s+(?:\d+|[ivx]+)\b.*"
+	r"|(?:odc|ep)\.\s*\d+.*"
+	r"|(?:odcinek|episode)\s+\d+.*"
+	r").*$", re.IGNORECASE)
+_PREFIX = re.compile(r"^(?:film|serial|kino|premiera|hit na sobotę|megahit)\s*:\s*", re.IGNORECASE)
+_SUFFIX = re.compile(r"\s*[-–,]\s*(?:film|serial|komedia|dramat|thriller|horror|western)(?:\s+\w+){0,3}$", re.IGNORECASE)
+_TAGS = re.compile(r"\s+(?:HD|UHD|4K|AD|JM|N)$")
+_CONTROL = {0x86: None, 0x87: None, 0xE086: None, 0xE087: None}  # Znaczniki wyróżnienia z DVB.
+_NUMBER = re.compile(r"\b(?:\d+|[ivx]+)\b")
+_YEAR = re.compile(r"(?<!\d)(19[0-9]{2}|20[0-4][0-9])(?!\d)")
+_SERIES = re.compile(r"\b(?:serial|sezon|odcinek|odc\.|s\d{1,2}\s*e\d{1,3})", re.IGNORECASE)
+
+
+def cleanTitle(name):
+	"""Usuwa z nazwy audycji numery odcinków, dopiski w nawiasach itp."""
+	original = " ".join((name or "").translate(_CONTROL).split())
+	title = _PREFIX.sub("", original)
+	title = _BRACKETS.sub("", title)
+	title = _EPISODE.sub("", title)
+	title = _SUFFIX.sub("", title)
+	title = _TAGS.sub("", title).strip(" -–,;:")
+	return title or original
+
+
+def findYears(text):
+	return {int(year) for year in _YEAR.findall(text or "")}
+
+
+def looksLikeSeries(name, description=""):
+	return bool(_SERIES.search(name or "") or _SERIES.search((description or "")[:200]))
+
+
+def normalize(text):
+	text = (text or "").lower().replace("ł", "l").replace("&", " and ")
+	text = unicodedata.normalize("NFKD", text)
+	text = "".join(char for char in text if not unicodedata.combining(char))
+	return " ".join(re.sub(r"[^\w]+", " ", text).split())
+
+
+def similarity(first, second):
+	first, second = normalize(first), normalize(second)
+	if not first or not second:
+		return 0.0
+	if first == second:
+		return 1.0
+	ratio = SequenceMatcher(None, first, second).ratio() * 0.95
+	if _NUMBER.findall(first) != _NUMBER.findall(second):
+		ratio -= 0.4  # "Rocky II" i "Rocky III" to różne filmy.
+	return max(ratio, 0.0)
+
+
+# --- Wynik ------------------------------------------------------------------
+
+def formatRate(rate):
+	return ("%.1f" % rate).replace(".", ",")
+
+
+def formatCount(count):
+	if count >= 1000000:
+		return "%s mln ocen" % formatRate(count / 1000000.0)
+	if count >= 10000:
+		return "%d tys. ocen" % round(count / 1000.0)
+	if count == 1:
+		return "1 ocena"
+	if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+		return "%d oceny" % count
+	return "%d ocen" % count
+
+
+class Movie:
+	def __init__(self, info, rating=None, critics=None):
+		self.id = info["id"]
+		self.title = info.get("title") or info.get("originalTitle") or ""
+		self.originalTitle = info.get("originalTitle") or ""
+		self.year = info.get("year")
+		self.type = info.get("type") or "film"
+		self.rate = (rating or {}).get("rate") or None
+		self.count = (rating or {}).get("count") or 0
+		self.votes = [(rating or {}).get("countVote%d" % note) or 0 for note in range(1, 11)]
+		self.criticsRate = (critics or {}).get("rate") or None
+		self.criticsCount = (critics or {}).get("count") or 0
+
+	def fullTitle(self):
+		return "%s (%s)" % (self.title, self.year) if self.year else self.title
+
+	def summary(self, critics=True):
+		"""Jedna linia do opisu audycji."""
+		text = "Filmweb: "
+		text += "%s/10 (%s)" % (formatRate(self.rate), formatCount(self.count)) if self.rate else "brak ocen"
+		if critics and self.criticsRate:
+			text += ", krytycy %s/10" % formatRate(self.criticsRate)
+		return "%s - %s" % (text, self.fullTitle())
+
+
+class Opinion:
+	def __init__(self, user, rate, date, likes, text):
+		self.user = user
+		self.rate = rate
+		self.date = date
+		self.likes = likes
+		self.text = text  # None, gdy autor oznaczył opinię jako zdradzającą fabułę.
+
+
+_EMOJI = re.compile("[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f\u200d]")  # Czcionki dekodera ich nie mają.
+
+
+def _property(html, name):
+	match = re.search(r'itemprop="%s"[^>]*\bcontent="([^"]*)"' % name, html)
+	return unescape(match.group(1)).strip() if match else ""
+
+
+def parseOpinions(page):
+	"""Opinie ze strony /opinie; na początku są te z największą liczbą polubień."""
+	opinions = []
+	for box in re.split(r'<div class="opinionBox OpinionBox"', page)[1:]:
+		user = re.search(r'data-user-name="([^"]*)"', box)
+		comment = re.search(r'class="opinionBox__commentWrapper">(.*?)</span>', box, re.DOTALL)
+		text = None
+		if comment:
+			text = re.sub(r"<br\s*/?>", "\n", comment.group(1))
+			text = unescape(re.sub(r"<[^>]+>", "", text))
+			text = _EMOJI.sub("", text).strip()
+		elif "opinionBox__spoilerAlert" not in box:
+			continue
+		rate = _property(box, "ratingValue")
+		likes = _property(box, "userInteractionCount")
+		opinions.append(Opinion(
+			unescape(user.group(1)) if user else "?",
+			int(rate) if rate.isdigit() else 0,
+			_property(box, "datePublished")[:10],
+			int(likes) if likes.isdigit() else 0,
+			text,
+		))
+	return opinions
+
+
+# --- Klient -----------------------------------------------------------------
+
+def download(url):
+	"""Treść odpowiedzi albo None, gdy serwer odpowie 404."""
+	try:
+		with urlopen(Request(url, headers=HEADERS), timeout=TIMEOUT) as response:
+			return response.read().decode("utf-8", "replace")
+	except HTTPError as err:
+		if err.code == 404:
+			return None
+		raise FilmwebError("Filmweb odpowiedział błędem %d" % err.code)
+	except OSError as err:
+		raise FilmwebError("Brak połączenia z Filmwebem (%s)" % getattr(err, "reason", err))
+
+
+class FilmwebClient:
+	def __init__(self, fetch=download):
+		self._fetch = fetch
+		self._cache = OrderedDict()
+		self._lock = Lock()
+
+	def _cached(self, url, parse):
+		"""Pobiera adres i zapamiętuje już przetworzony wynik."""
+		with self._lock:
+			entry = self._cache.get(url)
+			if entry and entry[0] > time():
+				self._cache.move_to_end(url)
+				return entry[1]
+		body = self._fetch(url)
+		data = parse(body) if body and body.strip() else None
+		with self._lock:
+			self._cache[url] = (time() + CACHE_TTL, data)
+			self._cache.move_to_end(url)
+			while len(self._cache) > CACHE_SIZE:
+				self._cache.popitem(last=False)
+		return data
+
+	def _get(self, path):
+		try:
+			return self._cached(API + path, json.loads)
+		except ValueError:
+			raise FilmwebError("Filmweb przysłał niezrozumiałą odpowiedź")
+
+	def search(self, title):
+		"""Lista trafień: słowniki z polami id, type i matchedTitle."""
+		data = self._get("/live/search?query=%s" % quote(title)) or {}
+		return [
+			hit for hit in data.get("searchHits") or []
+			if hit.get("id") and hit.get("type") in ("film", "serial")
+		]
+
+	def info(self, movieId):
+		return self._get("/title/%d/info" % movieId)
+
+	def movie(self, movieId):
+		"""Film albo serial razem z ocenami. Oceny seriali są pod tym samym adresem."""
+		info = self.info(movieId)
+		if not info:
+			return None
+		return Movie(info, self._get("/film/%d/rating" % movieId), self._get("/film/%d/critics/rating" % movieId))
+
+	def details(self, movieId):
+		return self._get("/film/%d/preview" % movieId) or {}
+
+	def opinions(self, movieId, kind="film"):
+		"""Najpopularniejsze opinie. Nie ma ich w API, więc pochodzą ze strony tytułu."""
+		return self._cached("%s/%s/x-1-%d/opinie" % (SITE, kind, movieId), parseOpinions) or []
+
+	def find(self, name, description="", films=True):
+		"""Najlepiej pasujący tytuł albo None. films=False dopuszcza tylko seriale."""
+		title = cleanTitle(name)
+		if len(title) < 2:
+			return None
+		hits = self.search(title)
+		if not films:
+			hits = [hit for hit in hits if hit["type"] == "serial"]
+		hits = [(similarity(title, hit.get("matchedTitle")), index, hit) for index, hit in enumerate(hits)]
+		hits.sort(key=lambda item: (-item[0], item[1]))
+		years = findYears(name) | findYears(description)
+		series = looksLikeSeries(name, description)
+		best = None
+		bestScore = 0
+		for ratio, _index, hit in hits[:MAX_CANDIDATES]:
+			info = self.info(hit["id"])
+			if not info:
+				continue
+			score = self._score(title, description, years, series, ratio, info)
+			if score > bestScore:  # Przy remisie wygrywa kolejność Filmwebu, czyli popularność.
+				best, bestScore = info, score
+		return self.movie(best["id"]) if best and bestScore >= MIN_SCORE else None
+
+	@staticmethod
+	def _score(title, description, years, series, ratio, info):
+		original = info.get("originalTitle") or ""
+		ratio = max(ratio, similarity(title, info.get("title")), similarity(title, original))
+		score = ratio * 100
+		year = info.get("year")
+		if years and year:
+			if year in years:
+				score += 30
+			elif info.get("type") == "film":
+				# Rok w EPG bywa przesunięty o jeden; inny rok zwykle oznacza inny film.
+				score += 15 if any(abs(year - other) == 1 for other in years) else -15
+		if ratio > 0.8 and len(original) > 3 and normalize(original) != normalize(title):
+			if " %s " % normalize(original) in " %s " % normalize(description):
+				score += 20
+		if series != (info.get("type") == "serial"):
+			score -= 10
+		return score
+
+
+if __name__ == "__main__":
+	import sys
+	if len(sys.argv) < 2:
+		sys.exit('Użycie: python3 filmweb.py "tytuł" ["opis z EPG"]')
+	found = FilmwebClient().find(sys.argv[1], " ".join(sys.argv[2:]))
+	print(found.summary() if found else "Nie znaleziono")

@@ -1,0 +1,456 @@
+"""Testy klienta i podłączenia do Enigmy2 (na atrapach, bez sieci).
+
+Uruchomienie: python3 -m unittest discover tests
+Kształt odpowiedzi Filmwebu odpowiada zapisanym odpowiedziom z projektu b44x/filmweb-api (MIT).
+"""
+import importlib
+import json
+import os
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+from urllib.parse import unquote
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+from Filmweb import filmweb, updater  # noqa: E402
+from Filmweb.filmweb import FilmwebClient, FilmwebError, cleanTitle, formatCount, parseOpinions  # noqa: E402
+
+INFO = {
+	628: {"id": 628, "title": "Matrix", "originalTitle": "The Matrix", "year": 1999, "type": "film"},
+	7603: {"id": 7603, "title": "Matrix Reaktywacja", "originalTitle": "The Matrix Reloaded", "year": 2003, "type": "film"},
+	151046: {"id": 151046, "title": "Matrix", "originalTitle": "Matrix", "year": 1993, "type": "serial"},
+	1: {"id": 1, "title": "Znachor", "year": 1981, "type": "film"},
+	2: {"id": 2, "title": "Znachor", "year": 2023, "type": "film"},
+	3: {"id": 3, "title": "Rocky III", "originalTitle": "Rocky III", "year": 1982, "type": "film"},
+}
+SEARCH = {"Matrix": [628, 7603, 151046], "Znachor": [2, 1], "Rocky II": [3]}
+
+
+OPINION = """<div class="opinionBox OpinionBox" data-user-name="%s" data-uuid="x"><meta itemprop="ratingValue" content="%s"/>
+<meta itemprop="datePublished" content="2026-03-13 10:36:33 +0100"/>%s<meta itemprop="userInteractionCount" content="44"></div>"""
+COMMENT = '<div class="opinionBox__comment"><span class="opinionBox__commentWrapper"> %s </span></div>'
+PAGE = '<meta itemprop="ratingValue" content="7.4"/>' + "".join([
+	OPINION % ("Jan &amp; Ola", "7", COMMENT % "Klasyka gatunk&oacute;w<br/>&quot;Super&quot;"),
+	OPINION % ("Zdrajca", "9", '<div class="opinionBox__spoilerAlert"></div>'),
+	OPINION % ("BezOceny", "", COMMENT % "Dobre 🩵❤️"),
+	OPINION % ("Pusta", "5", ""),
+])
+
+
+def fakeFetch(url):
+	if url.endswith("/opinie"):
+		return PAGE
+	data = fakeApi(url[len(filmweb.API):])
+	return None if data is None else json.dumps(data)
+
+
+def fakeApi(path):
+	if path.startswith("/live/search?query="):
+		ids = SEARCH.get(unquote(path.split("=", 1)[1]), [])
+		return {"total": len(ids), "searchHits": [{"id": i, "type": INFO[i]["type"], "matchedTitle": INFO[i]["title"]} for i in ids]}
+	if path.endswith("/info"):
+		return INFO[int(path.split("/")[2])]
+	if path.endswith("/critics/rating"):
+		return {"count": 90, "rate": 8.06667} if "/628/" in path else None
+	if path.endswith("/rating"):
+		return {"count": 872129, "rate": 7.60197, "countVote1": 15656, "countVote8": 226219, "countVote10": 113110}
+	if path.endswith("/preview"):
+		return {"genres": [{"name": {"text": "Sci-Fi"}}], "duration": 136, "directors": [{"name": "Lana Wachowski"}], "plotOrDescriptionSynopsis": "Haker poznaje prawdę."}
+	raise AssertionError(path)
+
+
+class TitleTest(unittest.TestCase):
+	def test_clean(self):
+		for name, expected in {
+			"Matrix": "Matrix",
+			"Matrix (1999)": "Matrix",
+			"Film: Matrix HD": "Matrix",
+			"Gra o tron, sezon 2, odc. 5": "Gra o tron",
+			"Gra o tron S02E05": "Gra o tron",
+			"Ranczo (12)": "Ranczo",
+			"M jak miłość - odcinek 1500": "M jak miłość",
+			"Znachor - film obyczajowy": "Znachor",
+			"\x86Matrix\x87": "Matrix",
+			"Ocean's 11": "Ocean's 11",
+			"1917": "1917",
+			"Seria niefortunnych zdarzeń": "Seria niefortunnych zdarzeń",
+			"Spider-Man: Bez drogi do domu": "Spider-Man: Bez drogi do domu",
+			"Epidemia": "Epidemia",
+		}.items():
+			self.assertEqual(cleanTitle(name), expected)
+
+	def test_count(self):
+		self.assertEqual([formatCount(n) for n in (1, 3, 12, 25, 872129, 1250000)],
+			["1 ocena", "3 oceny", "12 ocen", "25 ocen", "872 tys. ocen", "1,2 mln ocen"])
+
+
+class FindTest(unittest.TestCase):
+	def setUp(self):
+		self.client = FilmwebClient(fakeFetch)
+
+	def test_film(self):
+		movie = self.client.find("Matrix", "film science fiction, USA 1999")
+		self.assertEqual(movie.id, 628)
+		self.assertEqual(movie.summary(), "Filmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)")
+		self.assertNotIn("krytycy", movie.summary(critics=False))
+
+	def test_year_decides(self):
+		self.assertEqual(self.client.find("Znachor", "dramat, Polska 1981").id, 1)
+		self.assertEqual(self.client.find("Znachor", "dramat, Polska 2023").id, 2)
+		self.assertEqual(self.client.find("Znachor").id, 2)
+
+	def test_series(self):
+		self.assertEqual(self.client.find("Matrix odc. 3").id, 151046)
+		self.assertEqual(self.client.find("Matrix", films=False).id, 151046)
+		self.assertIsNone(self.client.find("Znachor", films=False))
+
+	def test_rejects_other_part_and_unknown(self):
+		self.assertIsNone(self.client.find("Rocky II"))
+		self.assertIsNone(self.client.find("Nie ma takiego filmu"))
+
+	def test_cache(self):
+		fetch = mock.Mock(side_effect=fakeFetch)
+		client = FilmwebClient(fetch)
+		client.find("Matrix")
+		calls = fetch.call_count
+		client.find("Matrix")
+		self.assertEqual(fetch.call_count, calls)
+
+	def test_network_error(self):
+		with mock.patch.object(filmweb, "urlopen", side_effect=OSError("brak sieci")):
+			with self.assertRaises(FilmwebError):
+				FilmwebClient().find("Matrix")
+
+
+	def test_not_json(self):
+		with self.assertRaises(FilmwebError):
+			FilmwebClient(lambda url: "<html>").find("Matrix")
+
+	def test_opinions(self):
+		opinions = parseOpinions(PAGE)
+		self.assertEqual([(o.user, o.rate, o.likes, o.date, o.text) for o in opinions], [
+			("Jan & Ola", 7, 44, "2026-03-13", 'Klasyka gatunków\n"Super"'),
+			("Zdrajca", 9, 44, "2026-03-13", None),
+			("BezOceny", 0, 44, "2026-03-13", "Dobre"),
+		])
+
+
+class UpdaterTest(unittest.TestCase):
+	def release(self, tag, url=updater.DOWNLOADS + "v9.0/x_9.0_all.ipk", digest=None):
+		data = {"tag_name": tag, "body": "Nowości", "assets": [{"name": "x_9.0_all.ipk", "browser_download_url": url, "digest": digest}]}
+		return mock.patch.object(updater, "read", return_value=json.dumps(data).encode())
+
+	def test_versions(self):
+		self.assertGreater(updater.versionTuple("1.10"), updater.versionTuple("1.9"))
+		with self.release("v9.0"):
+			self.assertEqual(updater.newerRelease().version, "9.0")
+		with self.release("v" + updater.VERSION):
+			self.assertIsNone(updater.newerRelease())
+		with self.release("v0.1"):
+			self.assertIsNone(updater.newerRelease())
+
+	def test_foreign_address_is_rejected(self):
+		with self.release("v9.0", url="https://example.com/x_all.ipk"), self.assertRaises(updater.UpdateError):
+			updater.newerRelease()
+
+	def test_download(self):
+		content = b"!<arch>\nabc"
+		digest = "sha256:" + updater.sha256(content).hexdigest()
+		with tempfile.TemporaryDirectory() as folder, mock.patch.object(updater, "PACKAGE", folder + "/x.ipk"):
+			with mock.patch.object(updater, "read", return_value=content):
+				updater.downloadRelease(updater.Release("9.0", "", digest, ""))
+				with open(folder + "/x.ipk", "rb") as package:
+					self.assertEqual(package.read(), content)
+				with self.assertRaises(updater.UpdateError):
+					updater.downloadRelease(updater.Release("9.0", "", "sha256:00", ""))
+			with mock.patch.object(updater, "read", return_value=b"<html>"), self.assertRaises(updater.UpdateError):
+				updater.downloadRelease(updater.Release("9.0", "", "", ""))
+
+
+# --- Atrapy Enigmy2 ---
+
+class Widget:
+	def __init__(self, text=""):
+		self.text = text
+
+	def setText(self, text):
+		self.text = text
+
+	def getText(self):
+		return self.text
+
+	def setValue(self, value):
+		self.value = value
+
+	def pageUp(self):
+		pass
+
+	pageDown = pageUp
+
+
+class Timer:
+	def __init__(self):
+		self.callback = []
+		self.running = False
+
+	def start(self, delay, single):
+		self.running = True
+
+	def stop(self):
+		self.running = False
+
+	def fire(self):
+		if self.running:
+			self.running = False
+			for function in self.callback:
+				function()
+
+
+class Screen(dict):
+	def __init__(self, session):
+		self.session = session
+		self.onClose = []
+		self.onLayoutFinish = []
+		self.shown = True  # Pole Enigmy2: bez niego Screen.hide() nie schowa okna.
+
+	def setTitle(self, title):
+		pass
+
+	def createGUIScreen(self):
+		for method in self.onLayoutFinish:
+			# Tak samo robi Screens/Screen.py: wszystko poza metodami trafia do exec().
+			if not isinstance(method, type(self.close)):
+				exec(method, globals(), locals())
+			else:
+				method()
+
+	def close(self):
+		for function in self.onClose:
+			function()
+
+
+class EventViewBase:
+	def setEvent(self, event):
+		self.event = event
+		self["epg_description"].setText("%s\n\n%s" % (event.getEventName(), event.getExtendedDescription()))
+		self["FullDescription"].setText(event.getExtendedDescription())
+
+
+class Event:
+	def __init__(self, name, text="", duration=7200, genres=()):
+		self.name, self.text, self.duration, self.genres = name, text, duration, list(genres)
+
+	def getEventName(self):
+		return self.name
+
+	def getShortDescription(self):
+		return ""
+
+	def getExtendedDescription(self):
+		return self.text
+
+	def getDuration(self):
+		return self.duration
+
+	def getGenreDataList(self):
+		return self.genres
+
+
+class Node:
+	pass
+
+
+def stub(name, **attributes):
+	module = types.ModuleType(name)
+	module.__dict__.update(attributes)
+	return module
+
+
+class Value:
+	def __init__(self, default):
+		self.value = default
+
+
+class Descriptor:
+	WHERE_EXTENSIONSMENU, WHERE_PLUGINMENU, WHERE_SESSIONSTART, WHERE_EVENTINFO = 1, 3, 8, 12
+
+	def __init__(self, **kwargs):
+		self.__dict__.update(kwargs)
+
+
+def loadPlugin():
+	from twisted.internet import defer
+	config = Node()
+	config.plugins = Node()
+	pending = []
+
+	def deferToThread(function, *args):
+		deferred = defer.Deferred()
+		pending.append(lambda: defer.maybeDeferred(function, *args).chainDeferred(deferred))
+		return deferred
+
+	modules = {
+		"enigma": stub("enigma", eTimer=Timer),
+		"twisted.internet.threads": stub("threads", deferToThread=deferToThread),
+		"Components": stub("Components"),
+		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
+		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, config=config),
+		"Components.Label": stub("l", Label=Widget),
+		"Components.ProgressBar": stub("pb", ProgressBar=Widget),
+		"Components.ScrollLabel": stub("s", ScrollLabel=Widget),
+		"Components.Sources": stub("cs"),
+		"Components.Sources.StaticText": stub("st", StaticText=Widget),
+		"Plugins": stub("P"),
+		"Plugins.Plugin": stub("PP", PluginDescriptor=Descriptor),
+		"Screens": stub("S"),
+		"Screens.ChoiceBox": stub("cb", ChoiceBox="ChoiceBox"),
+		"Screens.Console": stub("co", Console="Console"),
+		"Screens.EventView": stub("ev", EventViewBase=type("EventViewBase", (EventViewBase,), {})),
+		"Screens.MessageBox": stub("mb", MessageBox=mock.Mock(TYPE_YESNO=0, TYPE_INFO=1, TYPE_ERROR=3)),
+		"Screens.Screen": stub("sc", Screen=Screen),
+		"Screens.Setup": stub("se", Setup="Setup"),
+		"Screens.Standby": stub("sb", QUIT_RESTART=3, TryQuitMainloop="TryQuitMainloop"),
+		"Screens.VirtualKeyBoard": stub("vk", VirtualKeyBoard="VirtualKeyBoard"),
+	}
+	sys.modules.pop("Filmweb.plugin", None)
+	with mock.patch.dict(sys.modules, modules):
+		plugin = importlib.import_module("Filmweb.plugin")
+	plugin.client = FilmwebClient(fakeFetch)
+	plugin.config.plugins.filmweb.checkUpdates.value = False
+
+	def flush():
+		while pending:
+			pending.pop(0)()
+	return plugin, flush
+
+
+class PluginTest(unittest.TestCase):
+	def setUp(self):
+		self.plugin, self.flush = loadPlugin()
+		self.plugin.sessionStart(reason=0, session=None)
+		self.plugin.sessionStart(reason=0, session=None)  # Podwójne wywołanie nie może zdublować oceny.
+
+		class View(Screen, self.plugin.EventViewBase):
+			pass
+		self.view = View(None)
+		self.view["epg_description"] = Widget()
+		self.view["FullDescription"] = Widget()
+
+	def show(self, event):
+		self.view.setEvent(event)
+		self.view.filmwebTimer.fire()
+		self.flush()
+		return self.view["epg_description"].text
+
+	def test_event_view(self):
+		text = self.show(Event("Matrix", "Film SF, USA 1999"))
+		self.assertEqual(text, "Matrix\nFilmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)\n\nFilm SF, USA 1999")
+		self.assertTrue(self.view["FullDescription"].text.startswith("Filmweb: 7,6/10"))
+
+	def test_event_view_skips(self):
+		for event in (Event("Matrix", duration=300), Event("Matrix", genres=[(2, 0, 0, 0)]), Event("Znachor", duration=1800)):
+			self.assertNotIn("Filmweb", self.show(event))
+		self.plugin.config.plugins.filmweb.showInEventView.value = False
+		self.assertNotIn("Filmweb", self.show(Event("Matrix")))
+
+	def test_late_answer_is_ignored(self):
+		self.view.setEvent(Event("Matrix"))
+		self.view.filmwebTimer.fire()
+		self.view.setEvent(Event("Wiadomości"))
+		self.flush()
+		self.assertNotIn("Filmweb", self.view["epg_description"].text)
+		self.view.setEvent(Event("Matrix"))
+		self.view.filmwebTimer.fire()
+		self.view.close()
+		self.flush()
+		self.assertNotIn("Filmweb", self.view["epg_description"].text)
+
+	def window(self, *args):
+		screen = self.plugin.FilmwebScreen(mock.Mock(), *args)
+		screen.createGUIScreen()
+		self.flush()
+		return screen
+
+	def test_window(self):
+		screen = self.window("Matrix", "USA 1999")
+		self.assertIs(screen.shown, True)
+		self.assertEqual(screen["rate"].text, "7,6")
+		self.assertIn("Krytycy: 8,1", screen["votes"].text)
+		self.assertIn("The Matrix  |  Sci-Fi  |  136 min", screen["subtitle"].text)
+		self.assertIn("Reżyseria: Lana Wachowski", screen["description"].text)
+		screen.chooseResult()
+		self.flush()
+		results = screen.session.openWithCallback.call_args[1]["list"]
+		self.assertEqual(results[2], ("Matrix (1993, serial)", 151046))
+		screen.resultChosen(None)
+		self.assertEqual(screen["rate"].text, "7,6")
+		self.assertIn("872 tys.", screen["votes"].text)
+		screen.resultChosen(results[1])
+		self.flush()
+		self.assertEqual(screen["title"].text, "Matrix Reaktywacja (2003)")
+
+	def test_chart_and_opinions(self):
+		screen = self.window("Matrix", "USA 1999")
+		self.assertEqual([screen["bar%d" % note].value for note in (1, 2, 8, 10)], [7, 0, 100, 50])
+		screen.switchTab()
+		self.flush()
+		text = screen["description"].text
+		self.assertTrue(text.startswith("7/10  Jan & Ola  (2026-03-13, polubienia: 44)\nKlasyka"))
+		self.assertIn("9/10  Zdrajca  (2026-03-13, polubienia: 44)\n[Opinia zdradza", text)
+		self.assertIn("bez oceny  BezOceny", text)
+		screen.switchTab()
+		self.assertTrue(screen["description"].text.startswith("Haker"))
+		screen.switchTab()
+		screen.switchTab()
+		self.flush()  # Opinie przyszły po powrocie do opisu.
+		self.assertTrue(screen["description"].text.startswith("Haker"))
+
+	def test_update(self):
+		screen = self.window("Matrix")
+		release = updater.Release("9.0", "", "", "Nowości")
+		with mock.patch.object(self.plugin, "newerRelease", return_value=release):
+			screen.checkUpdate()
+			self.flush()
+		self.assertIn("9.0", screen.session.openWithCallback.call_args[0][2])
+		with mock.patch.object(self.plugin, "downloadRelease", return_value=release) as download:
+			screen.updateAccepted(False)
+			self.flush()
+			download.assert_not_called()
+			screen.updateAccepted(True)
+			self.flush()
+		self.assertIn("opkg install /tmp/", screen.session.openWithCallback.call_args[1]["cmdlist"][0])
+		screen.updateInstalled()  # Na dysku jest nadal stara wersja.
+		self.assertIn("nie udała", screen.session.open.call_args[0][1])
+		with mock.patch.object(self.plugin, "installedVersion", return_value="9.0"):
+			screen.updateInstalled()
+		self.assertIn("Zrestartować", screen.session.openWithCallback.call_args[0][2])
+
+	def test_update_error(self):
+		screen = self.window("Matrix")
+		with mock.patch.object(self.plugin, "newerRelease", side_effect=updater.UpdateError("Brak połączenia z GitHubem")):
+			screen.checkUpdate()
+			self.flush()
+			self.assertIn("GitHubem", screen.session.open.call_args[0][1])
+			screen.session.open.reset_mock()
+			self.plugin.config.plugins.filmweb.checkUpdates.value = True
+			screen.firstLookup()  # Automatyczne sprawdzanie nie pokazuje błędów.
+			self.flush()
+			screen.session.open.assert_not_called()
+
+	def test_window_without_result_or_network(self):
+		self.assertIn("Nie znaleziono", self.window("Nie ma takiego filmu")["votes"].text)
+		self.assertIn("Brak tytułu", self.window("", "")["votes"].text)
+		self.plugin.client = FilmwebClient(mock.Mock(side_effect=FilmwebError("Brak połączenia z Filmwebem")))
+		self.assertIn("Brak połączenia", self.window("Matrix")["votes"].text)
+
+	def test_infobar_call(self):
+		session = mock.Mock()
+		session.nav.getCurrentService().info().getEvent.return_value = Event("Matrix", "USA 1999")
+		self.plugin.main(session, servicelist=None)
+		self.assertEqual(session.open.call_args[0][1:], ("Matrix", "\nUSA 1999"))
+
+
+if __name__ == "__main__":
+	unittest.main()
