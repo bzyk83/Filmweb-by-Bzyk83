@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
-  "file": "enigma2-plugin-extensions-filmweb_1.4.1_all.ipk",
-  "sha256": "399c8cbf980187ac853613a0df70d3356c0c24e3d0cf6880659b9ed6a1285c3d",
-  "notes": "- lewo/prawo: poprzednia i następna audycja na kanale\n- przycisk EPG: lista audycji kanału do wyboru\n- opis i opinie przełącza niebieski przycisk\n- nowa nazwa: Filmweb by Bzyk83"
+  "version": "1.5",
+  "file": "enigma2-plugin-extensions-filmweb_1.5_all.ipk",
+  "sha256": "b31271c6a91486fe00126c4f5e0b9f54e6b3a3bf00b7dea0657b6bc97d0dd098",
+  "notes": "- okładka filmu obok opisu\n- lewo/prawo: poprzednia i następna audycja na kanale\n- przycisk EPG: lista audycji kanału do wyboru\n- opis i opinie przełącza niebieski przycisk\n- nowa nazwa: Filmweb by Bzyk83"
 }

@@ -26,6 +26,7 @@ except ImportError:  # Uruchomienie jako skrypt.
 
 SITE = "https://www.filmweb.pl"
 API = SITE + "/api/v1"
+POSTERS = "https://fwcdn.pl/fpo"
 HEADERS = {
 	"User-Agent": "Mozilla/5.0 (Linux; Enigma2) FilmwebRating/" + VERSION,
 	"Accept": "application/json",
@@ -124,6 +125,7 @@ class Movie:
 		self.originalTitle = info.get("originalTitle") or ""
 		self.year = info.get("year")
 		self.type = info.get("type") or "film"
+		self.poster = info.get("posterPath") or ""
 		self.rate = (rating or {}).get("rate") or None
 		self.count = (rating or {}).get("count") or 0
 		self.votes = [(rating or {}).get("countVote%d" % note) or 0 for note in range(1, 11)]
@@ -209,17 +211,33 @@ def parseOpinions(page):
 
 # --- Klient -----------------------------------------------------------------
 
-def download(url):
+def downloadBytes(url):
 	"""Treść odpowiedzi albo None, gdy serwer odpowie 404."""
 	try:
 		with urlopen(Request(url, headers=HEADERS), timeout=TIMEOUT) as response:
-			return response.read().decode("utf-8", "replace")
+			return response.read()
 	except HTTPError as err:
 		if err.code == 404:
 			return None
 		raise FilmwebError("Filmweb odpowiedział błędem %d" % err.code)
 	except OSError as err:
 		raise FilmwebError("Brak połączenia z Filmwebem (%s)" % getattr(err, "reason", err))
+
+
+def download(url):
+	body = downloadBytes(url)
+	return None if body is None else body.decode("utf-8", "replace")
+
+
+def posterUrl(path):
+	"""Znak $ w ścieżce zastępuje numer rozmiaru; 5 to około 360 x 530 pikseli."""
+	return POSTERS + quote(path.replace("$", "5")) if path else ""
+
+
+def downloadPoster(path):
+	"""Okładka jako JPEG albo None."""
+	image = downloadBytes(posterUrl(path)) if path else None
+	return image if image and image.startswith(b"\xff\xd8") else None
 
 
 class FilmwebClient:

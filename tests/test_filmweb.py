@@ -19,7 +19,7 @@ from Filmweb import filmweb, updater  # noqa: E402
 from Filmweb.filmweb import FilmwebClient, FilmwebError, cleanTitle, formatCount, parseOpinions  # noqa: E402
 
 INFO = {
-	628: {"id": 628, "title": "Matrix", "originalTitle": "The Matrix", "year": 1999, "type": "film"},
+	628: {"id": 628, "title": "Matrix", "originalTitle": "The Matrix", "year": 1999, "type": "film", "posterPath": "/06/28/628/7685907_1.$.jpg"},
 	7603: {"id": 7603, "title": "Matrix Reaktywacja", "originalTitle": "The Matrix Reloaded", "year": 2003, "type": "film"},
 	151046: {"id": 151046, "title": "Matrix", "originalTitle": "Matrix", "year": 1993, "type": "serial"},
 	1: {"id": 1, "title": "Znachor", "year": 1981, "type": "film"},
@@ -139,6 +139,13 @@ class FindTest(unittest.TestCase):
 		with self.assertRaises(FilmwebError):
 			FilmwebClient(lambda url: "<html>").find("Matrix")
 
+	def test_poster_address(self):
+		self.assertEqual(filmweb.posterUrl("/06/28/628/7685907_1.$.jpg"), "https://fwcdn.pl/fpo/06/28/628/7685907_1.5.jpg")
+		for body, expected in ((b"\xff\xd8abc", b"\xff\xd8abc"), (b"<xml>", None), (None, None)):
+			with mock.patch.object(filmweb, "downloadBytes", return_value=body):
+				self.assertEqual(filmweb.downloadPoster("/a.$.jpg"), expected)
+		self.assertIsNone(filmweb.downloadPoster(""))
+
 	def test_share(self):
 		self.assertEqual([filmweb.formatShare(n, 1000) for n in (0, 4, 10, 275)], ["0%", "<1%", "1%", "28%"])
 
@@ -186,6 +193,14 @@ class UpdaterTest(unittest.TestCase):
 class Widget:
 	def __init__(self, text=""):
 		self.text = text
+		self.visible = True
+		self.instance = mock.Mock()
+
+	def show(self):
+		self.visible = True
+
+	def hide(self):
+		self.visible = False
 
 	def setText(self, text):
 		self.text = text
@@ -200,6 +215,21 @@ class Widget:
 		pass
 
 	pageDown = pageUp
+
+
+class PicLoad:
+	def __init__(self):
+		self.callbacks = []
+		self.PictureData = mock.Mock(get=lambda: self.callbacks)
+
+	def setPara(self, values):
+		pass
+
+	def startDecode(self, path):
+		return 0
+
+	def getData(self):
+		return "obraz"
 
 
 class Timer:
@@ -310,12 +340,13 @@ def loadPlugin():
 		return deferred
 
 	modules = {
-		"enigma": stub("enigma", eTimer=Timer, eEPGCache=mock.Mock()),
+		"enigma": stub("enigma", eTimer=Timer, ePicLoad=PicLoad, eEPGCache=mock.Mock()),
 		"twisted.internet.threads": stub("threads", deferToThread=deferToThread),
 		"Components": stub("Components"),
 		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
 		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, config=config),
 		"Components.Label": stub("l", Label=Widget),
+		"Components.Pixmap": stub("px", Pixmap=Widget),
 		"Components.ProgressBar": stub("pb", ProgressBar=Widget),
 		"Components.ScrollLabel": stub("s", ScrollLabel=Widget),
 		"Components.Sources": stub("cs"),
@@ -338,6 +369,8 @@ def loadPlugin():
 		plugin = importlib.import_module("Filmweb.plugin")
 	plugin.client = FilmwebClient(fakeFetch)
 	plugin.config.plugins.filmweb.checkUpdates.value = False
+	plugin.downloadPoster = lambda path: b"\xff\xd8" if path else None
+	plugin.POSTER_FILE = os.devnull
 
 	def flush():
 		while pending:
@@ -427,6 +460,18 @@ class PluginTest(unittest.TestCase):
 		screen.switchTab()
 		self.flush()  # Opinie przyszły po powrocie do opisu.
 		self.assertTrue(screen["description"].text.startswith("Neo (Keanu"))
+
+	def test_poster(self):
+		screen = self.window("Matrix", "USA 1999")
+		self.assertFalse(screen["poster"].visible)
+		screen.picLoad.callbacks[0]()
+		self.assertTrue(screen["poster"].visible)
+		screen["poster"].instance.setPixmap.assert_called_with("obraz")
+		screen.titleEntered("Znachor")  # Ten film w teście nie ma okładki.
+		self.flush()
+		self.assertFalse(screen["poster"].visible)
+		screen.posterDecoded()
+		self.assertFalse(screen["poster"].visible)
 
 	def test_programmes(self):
 		reference = mock.Mock(toString=lambda: "1:0:1")

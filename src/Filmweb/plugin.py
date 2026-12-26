@@ -2,12 +2,13 @@
 from os.path import dirname, join
 from time import localtime, strftime, time
 
-from enigma import eEPGCache, eTimer
+from enigma import eEPGCache, ePicLoad, eTimer
 from twisted.internet.threads import deferToThread
 
 from Components.ActionMap import ActionMap
 from Components.config import ConfigSubsection, ConfigYesNo, config
 from Components.Label import Label
+from Components.Pixmap import Pixmap
 from Components.ProgressBar import ProgressBar
 from Components.ScrollLabel import ScrollLabel
 from Components.Sources.StaticText import StaticText
@@ -22,7 +23,7 @@ from Screens.Standby import QUIT_RESTART, TryQuitMainloop
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 from ServiceReference import ServiceReference
 
-from .filmweb import FilmwebClient, FilmwebError, cleanTitle, formatCount, formatRate, formatShare
+from .filmweb import FilmwebClient, FilmwebError, cleanTitle, downloadPoster, formatCount, formatRate, formatShare
 from .updater import PACKAGE, UpdateError, downloadRelease, installedVersion, newerRelease
 from .version import VERSION
 
@@ -36,6 +37,7 @@ BROWSE_DELAY = 400  # ms; to samo przy przechodzeniu między audycjami w oknie w
 EPG_RANGE = 48 * 60  # min
 WEEKDAYS = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "nd.")
 MAX_CAST = 20
+POSTER_FILE = "/tmp/filmweb-poster.jpg"
 MIN_FILM_DURATION = 60 * 60  # s; krótsze audycje mogą być najwyżej serialem.
 MIN_SERIES_DURATION = 15 * 60
 SKIPPED_GENRES = (2, 4)  # Rodzaje DVB: wiadomości i sport.
@@ -198,7 +200,8 @@ class FilmwebScreen(Screen):
 		<widget name="bar10" position="946,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
 		<eLabel text="10" position="940,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="tab" position="20,252" size="960,28" font="Regular;20" foregroundColor="#00ffc200" />
-		<widget name="description" position="20,284" size="960,280" font="Regular;22" />
+		<widget name="poster" position="20,284" size="190,280" />
+		<widget name="description" position="224,284" size="756,280" font="Regular;22" />
 		<eLabel position="20,574" size="5,40" backgroundColor="#00c00000" />
 		<widget source="key_red" render="Label" position="32,574" size="200,40" font="Regular;20" valign="center" />
 		<eLabel position="260,574" size="5,40" backgroundColor="#0000a000" />
@@ -229,6 +232,7 @@ class FilmwebScreen(Screen):
 		self.browseTimer.callback.append(self.searchProgramme)
 		self.tokens = {}
 		self.lastResult = None
+		self.picLoad = None
 		self.infoText = ""
 		self.opinionsShown = False
 		self["event"] = Label()
@@ -240,6 +244,7 @@ class FilmwebScreen(Screen):
 			self["bar%d" % note] = ProgressBar()
 			self["share%d" % note] = Label()
 		self["tab"] = Label()
+		self["poster"] = Pixmap()
 		self["description"] = ScrollLabel()
 		self["key_red"] = StaticText("Zamknij")
 		self["key_green"] = StaticText("Inne wyniki")
@@ -264,6 +269,7 @@ class FilmwebScreen(Screen):
 		self.onLayoutFinish.append(self.firstLookup)
 
 	def firstLookup(self):
+		self["poster"].hide()
 		self.showProgramme()
 		if self.query:
 			self.search(self.showMovie, self.findMovie, *self.request)
@@ -276,6 +282,7 @@ class FilmwebScreen(Screen):
 	def forget(self):
 		self.browseTimer.stop()
 		self.tokens = {}
+		self.picLoad = None
 
 	def run(self, channel, callback, onError, function, *args):
 		"""Uruchamia funkcję w tle. W każdym kanale liczy się tylko ostatnie zapytanie."""
@@ -356,6 +363,7 @@ class FilmwebScreen(Screen):
 		self["subtitle"].setText("")
 		self["rate"].setText("")
 		self["votes"].setText(message)
+		self.hidePoster()
 		self.showVotes([0] * 10)
 		self.showInfo()
 
@@ -386,6 +394,30 @@ class FilmwebScreen(Screen):
 		self.showInfo()
 		# Pełny opis i obsada to osobne zapytania, więc okno nie czeka na nie z pokazaniem oceny.
 		self.run("extras", self.showExtras, None, self.loadExtras, movie, cast)
+		self.hidePoster()
+		self.run("poster", self.showPoster, None, downloadPoster, movie.poster)
+
+	def hidePoster(self):
+		self.tokens.pop("poster", None)
+		self.picLoad = None  # Kończy też ewentualne dekodowanie poprzedniej okładki.
+		self["poster"].hide()
+
+	def showPoster(self, image):
+		if not image:
+			return
+		with open(POSTER_FILE, "wb") as target:
+			target.write(image)
+		size = self["poster"].instance.size()
+		self.picLoad = ePicLoad()
+		self.picLoad.PictureData.get().append(self.posterDecoded)
+		self.picLoad.setPara((size.width(), size.height(), 1, 1, False, 1, "#00000000"))
+		self.picLoad.startDecode(POSTER_FILE)
+
+	def posterDecoded(self, info=None):
+		picture = self.picLoad.getData() if self.picLoad else None
+		if picture is not None:
+			self["poster"].instance.setPixmap(picture)
+			self["poster"].show()
 
 	@staticmethod
 	def loadExtras(movie, cast):
