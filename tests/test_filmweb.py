@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -249,6 +250,9 @@ class EventViewBase:
 		self["FullDescription"].setText(event.getExtendedDescription())
 
 
+NOW = int(time.time())
+
+
 class Event:
 	def __init__(self, name, text="", duration=7200, genres=()):
 		self.name, self.text, self.duration, self.genres = name, text, duration, list(genres)
@@ -264,6 +268,9 @@ class Event:
 
 	def getDuration(self):
 		return self.duration
+
+	def getBeginTime(self):
+		return NOW
 
 	def getGenreDataList(self):
 		return self.genres
@@ -303,7 +310,7 @@ def loadPlugin():
 		return deferred
 
 	modules = {
-		"enigma": stub("enigma", eTimer=Timer),
+		"enigma": stub("enigma", eTimer=Timer, eEPGCache=mock.Mock()),
 		"twisted.internet.threads": stub("threads", deferToThread=deferToThread),
 		"Components": stub("Components"),
 		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
@@ -315,6 +322,7 @@ def loadPlugin():
 		"Components.Sources.StaticText": stub("st", StaticText=Widget),
 		"Plugins": stub("P"),
 		"Plugins.Plugin": stub("PP", PluginDescriptor=Descriptor),
+		"ServiceReference": stub("sr", ServiceReference=lambda reference: mock.Mock(getServiceName=lambda: "Polsat")),
 		"Screens": stub("S"),
 		"Screens.ChoiceBox": stub("cb", ChoiceBox="ChoiceBox"),
 		"Screens.Console": stub("co", Console="Console"),
@@ -420,6 +428,56 @@ class PluginTest(unittest.TestCase):
 		self.flush()  # Opinie przyszły po powrocie do opisu.
 		self.assertTrue(screen["description"].text.startswith("Neo (Keanu"))
 
+	def test_programmes(self):
+		reference = mock.Mock(toString=lambda: "1:0:1")
+		lookup = self.plugin.eEPGCache.getInstance().lookupEvent
+		lookup.return_value = [
+			(NOW + 9000, 1800, "Matrix", "", ""),
+			(NOW, 7200, "Matrix", "USA 1999", None),
+			(NOW + 7200, 1800, "Znachor", "", ""),
+			(NOW + 90000, 9000, "Znachor", "Polska 1981", ""),
+		]
+		screen = self.window("Matrix", "USA 1999", reference, NOW)
+		self.assertEqual(lookup.call_args[0][0][1][0], "1:0:1")
+		self.assertIn("Polsat", screen["event"].text)
+		screen.previousProgramme()
+		self.assertEqual((screen.position, screen["rate"].text), (0, "7,6"))
+
+		def go(step):
+			step()
+			self.assertEqual(screen["rate"].text, "")
+			screen.browseTimer.fire()
+			self.flush()
+			return screen["title"].text
+		self.assertEqual(go(screen.nextProgramme), "Znachor")  # Pół godziny to nie film.
+		self.assertIn("Nie znaleziono", screen["votes"].text)
+		self.assertEqual(go(screen.nextProgramme), "Matrix (1993)")  # Krótka audycja: serial.
+		self.assertEqual(go(screen.nextProgramme), "Znachor (1981)")
+		screen.nextProgramme()
+		self.assertEqual(screen.position, 3)
+
+		screen.chooseProgramme()
+		choices = screen.session.openWithCallback.call_args[1]
+		self.assertEqual((len(choices["list"]), choices["selection"]), (4, 3))
+		self.assertEqual(go(lambda: screen.programmeChosen(choices["list"][0])), "Matrix (1999)")
+
+		screen.nextProgramme()  # Szybkie przejście dalej: liczy się tylko ostatnia audycja.
+		screen.browseTimer.fire()
+		screen.selectProgramme(3)
+		self.flush()
+		self.assertEqual(screen["rate"].text, "")
+		screen.browseTimer.fire()
+		self.flush()
+		self.assertEqual(screen["title"].text, "Znachor (1981)")
+
+	def test_no_programmes(self):
+		screen = self.window("Matrix")
+		screen.nextProgramme()
+		screen.previousProgramme()
+		screen.chooseProgramme()
+		screen.session.openWithCallback.assert_not_called()
+		self.assertEqual(screen["rate"].text, "7,6")
+
 	def test_extras_fail_quietly(self):
 		def fetch(url):
 			if url.endswith(("/description", "/actors")):
@@ -468,9 +526,10 @@ class PluginTest(unittest.TestCase):
 
 	def test_infobar_call(self):
 		session = mock.Mock()
+		session.nav.getCurrentlyPlayingServiceReference().getPath.return_value = "/media/hdd/movie/x.ts"
 		session.nav.getCurrentService().info().getEvent.return_value = Event("Matrix", "USA 1999")
 		self.plugin.main(session, servicelist=None)
-		self.assertEqual(session.open.call_args[0][1:], ("Matrix", "\nUSA 1999"))
+		self.assertEqual(session.open.call_args[0][1:], ("Matrix", "\nUSA 1999", None, NOW))
 
 
 if __name__ == "__main__":

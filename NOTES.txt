@@ -1,3 +1,3 @@
-- procenty głosów na wykresie ocen
-- pełny opis fabuły
-- do 20 aktorów razem z rolami
+- lewo/prawo: poprzednia i następna audycja na kanale
+- przycisk EPG: lista audycji kanału do wyboru
+- opis i opinie przełącza niebieski przycisk

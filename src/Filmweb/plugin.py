@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 from os.path import dirname, join
-from time import time
+from time import localtime, strftime, time
 
-from enigma import eTimer
+from enigma import eEPGCache, eTimer
 from twisted.internet.threads import deferToThread
 
 from Components.ActionMap import ActionMap
@@ -20,6 +20,7 @@ from Screens.Screen import Screen
 from Screens.Setup import Setup
 from Screens.Standby import QUIT_RESTART, TryQuitMainloop
 from Screens.VirtualKeyBoard import VirtualKeyBoard
+from ServiceReference import ServiceReference
 
 from .filmweb import FilmwebClient, FilmwebError, cleanTitle, formatCount, formatRate, formatShare
 from .updater import PACKAGE, UpdateError, downloadRelease, installedVersion, newerRelease
@@ -31,6 +32,9 @@ config.plugins.filmweb.showCritics = ConfigYesNo(default=True)
 config.plugins.filmweb.checkUpdates = ConfigYesNo(default=True)
 
 LOOKUP_DELAY = 600  # ms; przy szybkim przeglądaniu EPG nie pytamy o każdą audycję.
+BROWSE_DELAY = 400  # ms; to samo przy przechodzeniu między audycjami w oknie wtyczki.
+EPG_RANGE = 48 * 60  # min
+WEEKDAYS = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "nd.")
 MAX_CAST = 20
 MIN_FILM_DURATION = 60 * 60  # s; krótsze audycje mogą być najwyżej serialem.
 MIN_SERIES_DURATION = 15 * 60
@@ -119,6 +123,28 @@ def patchEventView():
 
 # --- Okno wtyczki ---------------------------------------------------------------
 
+class Programme:
+	"""Audycja z EPG kanału."""
+
+	def __init__(self, begin, duration, name, short, extended):
+		self.begin = begin or 0
+		self.duration = duration or 0
+		self.name = name or ""
+		self.description = "%s\n%s" % (short or "", extended or "")
+
+	def time(self):
+		start = localtime(self.begin)
+		day = "" if start[:3] == localtime()[:3] else "%s " % WEEKDAYS[start.tm_wday]
+		return "%s%s-%s" % (day, strftime("%H:%M", start), strftime("%H:%M", localtime(self.begin + self.duration)))
+
+
+def channelProgrammes(reference, begin):
+	"""Audycje kanału od podanej chwili lub od teraz, zależnie od tego, co jest wcześniej."""
+	start = min(begin or time(), time())
+	events = eEPGCache.getInstance().lookupEvent(["BDTSE", (reference.toString(), 0, int(start), EPG_RANGE)]) or []
+	return sorted((Programme(*event) for event in events if event[0] and event[2]), key=lambda programme: programme.begin)
+
+
 def formatOpinions(opinions):
 	texts = []
 	for opinion in opinions:
@@ -132,65 +158,78 @@ def formatOpinions(opinions):
 
 class FilmwebScreen(Screen):
 	skin = """
-	<screen name="FilmwebScreen" position="center,center" size="1000,600" resolution="1280,720">
-		<widget name="title" position="20,15" size="960,40" font="Regular;30" noWrap="1" />
-		<widget name="subtitle" position="20,58" size="960,28" font="Regular;20" noWrap="1" />
-		<widget name="rate" position="20,100" size="180,80" font="Regular;64" foregroundColor="#00ffc200" valign="center" />
-		<widget name="votes" position="205,100" size="365,80" font="Regular;22" valign="center" />
-		<eLabel text="Procent głosów na oceny od 1 do 10" position="580,90" size="400,20" font="Regular;16" halign="center" transparent="1" />
-		<widget name="share1" position="580,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar1" position="586,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="1" position="580,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share2" position="620,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar2" position="626,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="2" position="620,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share3" position="660,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar3" position="666,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="3" position="660,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share4" position="700,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar4" position="706,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="4" position="700,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share5" position="740,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar5" position="746,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="5" position="740,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share6" position="780,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar6" position="786,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="6" position="780,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share7" position="820,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar7" position="826,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="7" position="820,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share8" position="860,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar8" position="866,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="8" position="860,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share9" position="900,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar9" position="906,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="9" position="900,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="share10" position="940,112" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
-		<widget name="bar10" position="946,132" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="10" position="940,200" size="40,22" font="Regular;17" halign="center" transparent="1" />
-		<widget name="tab" position="20,226" size="960,28" font="Regular;20" foregroundColor="#00ffc200" />
-		<widget name="description" position="20,258" size="960,280" font="Regular;22" />
-		<eLabel position="20,548" size="5,40" backgroundColor="#00c00000" />
-		<widget source="key_red" render="Label" position="32,548" size="200,40" font="Regular;20" valign="center" />
-		<eLabel position="260,548" size="5,40" backgroundColor="#0000a000" />
-		<widget source="key_green" render="Label" position="272,548" size="200,40" font="Regular;20" valign="center" />
-		<eLabel position="500,548" size="5,40" backgroundColor="#00c0a000" />
-		<widget source="key_yellow" render="Label" position="512,548" size="200,40" font="Regular;20" valign="center" />
-		<eLabel position="740,548" size="5,40" backgroundColor="#000040c0" />
-		<widget source="key_blue" render="Label" position="752,548" size="200,40" font="Regular;20" valign="center" />
+	<screen name="FilmwebScreen" position="center,center" size="1000,626" resolution="1280,720">
+		<widget name="event" position="20,12" size="960,26" font="Regular;18" noWrap="1" />
+		<widget name="title" position="20,41" size="960,40" font="Regular;30" noWrap="1" />
+		<widget name="subtitle" position="20,84" size="960,28" font="Regular;20" noWrap="1" />
+		<widget name="rate" position="20,126" size="180,80" font="Regular;64" foregroundColor="#00ffc200" valign="center" />
+		<widget name="votes" position="205,126" size="365,80" font="Regular;22" valign="center" />
+		<eLabel text="Procent głosów na oceny od 1 do 10" position="580,116" size="400,20" font="Regular;16" halign="center" transparent="1" />
+		<widget name="share1" position="580,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar1" position="586,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="1" position="580,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share2" position="620,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar2" position="626,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="2" position="620,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share3" position="660,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar3" position="666,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="3" position="660,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share4" position="700,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar4" position="706,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="4" position="700,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share5" position="740,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar5" position="746,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="5" position="740,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share6" position="780,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar6" position="786,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="6" position="780,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share7" position="820,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar7" position="826,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="7" position="820,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share8" position="860,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar8" position="866,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="8" position="860,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share9" position="900,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar9" position="906,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="9" position="900,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="share10" position="940,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
+		<widget name="bar10" position="946,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
+		<eLabel text="10" position="940,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="tab" position="20,252" size="960,28" font="Regular;20" foregroundColor="#00ffc200" />
+		<widget name="description" position="20,284" size="960,280" font="Regular;22" />
+		<eLabel position="20,574" size="5,40" backgroundColor="#00c00000" />
+		<widget source="key_red" render="Label" position="32,574" size="200,40" font="Regular;20" valign="center" />
+		<eLabel position="260,574" size="5,40" backgroundColor="#0000a000" />
+		<widget source="key_green" render="Label" position="272,574" size="200,40" font="Regular;20" valign="center" />
+		<eLabel position="500,574" size="5,40" backgroundColor="#00c0a000" />
+		<widget source="key_yellow" render="Label" position="512,574" size="200,40" font="Regular;20" valign="center" />
+		<eLabel position="740,574" size="5,40" backgroundColor="#000040c0" />
+		<widget source="key_blue" render="Label" position="752,574" size="200,40" font="Regular;20" valign="center" />
 	</screen>"""
 
 	lastUpdateCheck = 0
 
-	def __init__(self, session, name="", description=""):
+	def __init__(self, session, name="", description="", reference=None, begin=0):
 		Screen.__init__(self, session)
-		self.setTitle("Filmweb %s  (MENU: ustawienia i aktualizacja)" % VERSION)
+		self.setTitle("Filmweb %s  (MENU: opcje i aktualizacja)" % VERSION)
 		self.query = cleanTitle(name)
 		self.request = (name, description)
+		self.channel = ""
+		self.programmes = []
+		self.position = 0
+		if reference:
+			self.channel = ServiceReference(reference).getServiceName()
+			self.programmes = channelProgrammes(reference, begin)
+			for index, programme in enumerate(self.programmes):
+				if programme.begin <= begin:
+					self.position = index
+		self.browseTimer = eTimer()
+		self.browseTimer.callback.append(self.searchProgramme)
 		self.tokens = {}
 		self.lastResult = None
 		self.infoText = ""
 		self.opinionsShown = False
+		self["event"] = Label()
 		self["title"] = Label(self.query)
 		self["subtitle"] = Label()
 		self["rate"] = Label()
@@ -214,14 +253,16 @@ class FilmwebScreen(Screen):
 			"menu": self.openMenu,
 			"up": self["description"].pageUp,
 			"down": self["description"].pageDown,
-			"left": self.switchTab,
-			"right": self.switchTab,
+			"left": self.previousProgramme,
+			"right": self.nextProgramme,
 		}, -1)
+		self["epgActions"] = ActionMap(["EPGSelectActions"], {"epg": self.chooseProgramme}, -1)
 		self.onClose.append(self.forget)
 		# Enigma2 przyjmuje tu tylko metody ekranu; lambda kończy się awarią w Screen.createGUIScreen().
 		self.onLayoutFinish.append(self.firstLookup)
 
 	def firstLookup(self):
+		self.showProgramme()
 		if self.query:
 			self.search(self.showMovie, self.findMovie, *self.request)
 		else:
@@ -231,6 +272,7 @@ class FilmwebScreen(Screen):
 			self.run("update", self.announceUpdate, None, newerRelease)
 
 	def forget(self):
+		self.browseTimer.stop()
 		self.tokens = {}
 
 	def run(self, channel, callback, onError, function, *args):
@@ -249,15 +291,54 @@ class FilmwebScreen(Screen):
 
 		deferToThread(function, *args).addCallback(done).addErrback(failed)
 
+	# Audycje kanału
+
+	def showProgramme(self):
+		if self.programmes:
+			programme = self.programmes[self.position]
+			self["event"].setText("%s  %s   (lewo/prawo: inne audycje, EPG: lista)" % (self.channel, programme.time()))
+
+	def previousProgramme(self):
+		self.selectProgramme(self.position - 1)
+
+	def nextProgramme(self):
+		self.selectProgramme(self.position + 1)
+
+	def selectProgramme(self, position):
+		if not 0 <= position < len(self.programmes):
+			return
+		self.position = position
+		self.query = cleanTitle(self.programmes[position].name)
+		self.tokens.pop("search", None)  # Odpowiedź dla poprzedniej audycji już się nie liczy.
+		self.showProgramme()
+		self.clearMovie("Szukam w Filmwebie...")
+		self.browseTimer.start(BROWSE_DELAY, True)
+
+	def searchProgramme(self):
+		programme = self.programmes[self.position]
+		# Bez tego krótki program "Fakty" dostałby ocenę filmu o tym samym tytule.
+		films = programme.duration >= MIN_FILM_DURATION
+		self.search(self.showMovie, self.findMovie, programme.name, programme.description, films)
+
+	def chooseProgramme(self):
+		if self.programmes:
+			choices = [("%s  %s" % (programme.time(), programme.name), index) for index, programme in enumerate(self.programmes)]
+			self.session.openWithCallback(self.programmeChosen, ChoiceBox, title="Program kanału %s" % self.channel, list=choices, selection=self.position)
+
+	def programmeChosen(self, choice):
+		if choice:
+			self.selectProgramme(choice[1])
+
 	# Film
 
 	def search(self, callback, function, *args):
+		self.browseTimer.stop()  # Nowsze zapytanie zastępuje to, które czeka.
 		self["votes"].setText("Szukam w Filmwebie...")
 		self.run("search", callback, self["votes"].setText, function, *args)
 
 	@staticmethod
-	def findMovie(name, description):
-		movie = client.find(name, description)
+	def findMovie(name, description, films=True):
+		movie = client.find(name, description, films)
 		return movie and (movie, client.details(movie.id))
 
 	@staticmethod
@@ -265,18 +346,23 @@ class FilmwebScreen(Screen):
 		movie = client.movie(movieId)
 		return movie and (movie, client.details(movie.id))
 
-	def showMovie(self, result):
-		self.lastResult = result
+	def clearMovie(self, message):
+		self.lastResult = None
 		self.infoText = ""
 		self.tokens.pop("extras", None)
+		self["title"].setText(self.query)
+		self["subtitle"].setText("")
+		self["rate"].setText("")
+		self["votes"].setText(message)
+		self.showVotes([0] * 10)
+		self.showInfo()
+
+	def showMovie(self, result):
 		if not result:
-			self["title"].setText(self.query)
-			self["subtitle"].setText("")
-			self["rate"].setText("")
-			self["votes"].setText("Nie znaleziono pewnego dopasowania. Zielony przycisk pokaże podobne tytuły.")
-			self.showVotes([0] * 10)
-			self.showInfo()
+			self.clearMovie("Nie znaleziono pewnego dopasowania. Zielony przycisk pokaże podobne tytuły.")
 			return
+		self.lastResult = result
+		self.tokens.pop("extras", None)
 		movie, details = result
 		self["title"].setText(movie.fullTitle())
 		genres = ", ".join(genre["name"]["text"] for genre in details.get("genres") or [] if (genre.get("name") or {}).get("text"))
@@ -395,6 +481,8 @@ class FilmwebScreen(Screen):
 
 	def openMenu(self):
 		choices = [("Ustawienia", self.openSetup), ("Sprawdź aktualizację", self.checkUpdate)]
+		if self.programmes:
+			choices.insert(0, ("Program kanału", self.chooseProgramme))
 		self.session.openWithCallback(self.menuChosen, ChoiceBox, title="Filmweb %s" % VERSION, list=choices)
 
 	def menuChosen(self, choice):
@@ -445,25 +533,33 @@ class FilmwebScreen(Screen):
 # --- Podłączenie do Enigmy2 --------------------------------------------------------
 
 def currentProgramme(session):
-	"""Nazwa i opis tego, co jest teraz odtwarzane."""
+	"""Nazwa, opis i początek tego, co jest teraz odtwarzane."""
 	service = session.nav.getCurrentService()
 	info = service and service.info()
 	if not info:
-		return "", ""
+		return "", "", 0
 	event = info.getEvent(0)
 	if event and event.getEventName():
-		return event.getEventName(), eventDescription(event)
+		return event.getEventName(), eventDescription(event), event.getBeginTime()
 	reference = session.nav.getCurrentlyPlayingServiceReference()
 	# Nazwa ma sens tylko dla nagrania lub pliku; na żywo byłaby to nazwa kanału.
-	return (info.getName() or "", "") if reference and reference.getPath() and "://" not in reference.getPath() else ("", "")
+	return (info.getName() or "", "", 0) if isRecording(reference) else ("", "", 0)
+
+
+def isRecording(reference):
+	return bool(reference and reference.getPath() and "://" not in reference.getPath())
 
 
 def main(session, service=None, event=None, eventName="", **kwargs):
 	if event:
-		name, description = eventName or event.getEventName(), eventDescription(event)
+		name, description, begin = eventName or event.getEventName(), eventDescription(event), event.getBeginTime()
+		reference = getattr(service, "ref", service)
 	else:
-		name, description = currentProgramme(session)
-	session.open(FilmwebScreen, name, description)
+		name, description, begin = currentProgramme(session)
+		reference = session.nav.getCurrentlyPlayingServiceReference()
+	if isRecording(reference):
+		reference = None  # Nagranie nie ma kolejnych audycji.
+	session.open(FilmwebScreen, name, description, reference, begin)
 
 
 def sessionStart(session=None, **kwargs):

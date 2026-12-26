@@ -25,9 +25,11 @@ Potem zrestartuj GUI. Kolejne wersje zainstalujesz z okna wtyczki: **MENU > Spra
 |---|---|
 | zielony | inne wyniki wyszukiwania |
 | żółty | wpisanie tytułu |
-| niebieski, lewo, prawo | przełączanie: opis / opinie |
+| niebieski | przełączanie: opis / opinie |
+| lewo, prawo | poprzednia i następna audycja na kanale |
+| EPG | lista audycji kanału |
 | góra, dół | przewijanie |
-| MENU | ustawienia i aktualizacja |
+| MENU | program kanału, ustawienia i aktualizacja |
 
 ## Dla programistów
 

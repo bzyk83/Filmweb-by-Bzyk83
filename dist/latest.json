@@ -1,6 +1,6 @@
 {
-  "version": "1.3",
-  "file": "enigma2-plugin-extensions-filmweb_1.3_all.ipk",
-  "sha256": "58bef11bf0a1f8af886756dc790ab601de0a51a1eba5281305244d4bcde52a04",
-  "notes": "- procenty głosów na wykresie ocen\n- pełny opis fabuły\n- do 20 aktorów razem z rolami"
+  "version": "1.4",
+  "file": "enigma2-plugin-extensions-filmweb_1.4_all.ipk",
+  "sha256": "5fd25340342663497026def5853eabf9c2e774456d2622164ce8e29fbc3478b2",
+  "notes": "- lewo/prawo: poprzednia i następna audycja na kanale\n- przycisk EPG: lista audycji kanału do wyboru\n- opis i opinie przełącza niebieski przycisk"
 }
