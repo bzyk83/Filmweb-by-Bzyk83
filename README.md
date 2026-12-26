@@ -9,6 +9,12 @@ Wtyczka Enigma2 dla OpenATV, która pokazuje oceny filmów i seriali z [filmweb.
 
 Wymaga OpenATV 7.0 lub nowszego.
 
+## Najnowsza wersja: 1.5.1
+
+- oceny krótkich filmów, na przykład „Epoka lodowcowa: Mamucia gwiazdka”
+
+[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.5.1_all.ipk)
+
 ## Zrzuty ekranu
 
 Ocena, wykres głosów, okładka i opis:
@@ -25,7 +31,7 @@ Lista audycji kanału z EPG:
 
 ## Instalacja
 
-Pobierz plik `.ipk` o najwyższym numerze z katalogu [dist](dist), skopiuj go do `/tmp` na dekoderze i wpisz w terminalu:
+Pobierz paczkę `.ipk` z katalogu [dist](dist), skopiuj go do `/tmp` na dekoderze i wpisz w terminalu:
 
 ```
 opkg install /tmp/enigma2-plugin-extensions-filmweb_*_all.ipk
@@ -52,6 +58,6 @@ python3 -m unittest discover tests   # testy, wymagają pakietu twisted
 sh build_ipk.sh                      # buduje paczkę .ipk
 ```
 
-Nowa wersja: zmień numer w `src/Filmweb/version.py`, opisz zmiany w `NOTES.txt`, uruchom `sh build_ipk.sh` i wyślij wszystko razem z katalogiem `dist` do gałęzi `main`. Od tej chwili wtyczki na dekoderach widzą aktualizację.
+Nowa wersja: zmień numer w `src/Filmweb/version.py`, opisz zmiany w `NOTES.txt` i w sekcji „Najnowsza wersja” powyżej, uruchom `sh build_ipk.sh` i wyślij wszystko razem z katalogiem `dist` do gałęzi `main`. W `dist` zostaje tylko najnowsza paczka. Od tej chwili wtyczki na dekoderach widzą aktualizację.
 
 Filmweb nie udostępnia oficjalnego API. Wtyczka korzysta z adresów używanych przez jego stronę, więc po zmianach w serwisie może wymagać poprawki. Projekt nie jest powiązany z Filmwebem.

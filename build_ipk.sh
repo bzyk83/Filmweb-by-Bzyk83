@@ -25,6 +25,7 @@ echo "2.0" > "$WORK/debian-binary"
 (cd "$WORK/control" && tar --owner=0 --group=0 --numeric-owner -czf ../control.tar.gz ./control)
 (cd "$WORK/data" && tar --owner=0 --group=0 --numeric-owner -czf ../data.tar.gz ./usr)
 mkdir -p dist
+rm -f dist/enigma2-plugin-extensions-filmweb_*_all.ipk  # W repozytorium zostaje tylko najnowsza paczka.
 OUT="$PWD/dist/enigma2-plugin-extensions-filmweb_${VERSION}_all.ipk"
 rm -f "$OUT"
 (cd "$WORK" && ar rc "$OUT" debian-binary control.tar.gz data.tar.gz)
