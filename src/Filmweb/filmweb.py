@@ -37,6 +37,7 @@ CACHE_SIZE = 300
 CACHE_TTL = 12 * 3600
 MAX_CANDIDATES = 4  # Tyle wyników wyszukiwania sprawdzamy dokładnie (każdy to jedno zapytanie).
 MIN_SCORE = 80
+SHORT_SLOT = 60  # min; w krótszej audycji film musi się zmieścić, żeby dostać ocenę.
 
 
 class FilmwebError(Exception):
@@ -301,28 +302,39 @@ class FilmwebClient:
 		"""Najpopularniejsze opinie. Nie ma ich w API, więc pochodzą ze strony tytułu."""
 		return self._cached("%s/%s/x-1-%d/opinie" % (SITE, kind, movieId), parseOpinions) or []
 
-	def find(self, name, description="", films=True):
-		"""Najlepiej pasujący tytuł albo None. films=False dopuszcza tylko seriale."""
+	def find(self, name, description="", minutes=0):
+		"""Najlepiej pasujący tytuł albo None. minutes to długość audycji, 0 oznacza nieznaną."""
 		title = cleanTitle(name)
 		if len(title) < 2:
 			return None
-		hits = self.search(title)
-		if not films:
-			hits = [hit for hit in hits if hit["type"] == "serial"]
-		hits = [(similarity(title, hit.get("matchedTitle")), index, hit) for index, hit in enumerate(hits)]
+		hits = [(similarity(title, hit.get("matchedTitle")), index, hit) for index, hit in enumerate(self.search(title))]
 		hits.sort(key=lambda item: (-item[0], item[1]))
 		years = findYears(name) | findYears(description)
 		series = looksLikeSeries(name, description)
 		best = None
-		bestScore = 0
+		bestScore = MIN_SCORE - 1
 		for ratio, _index, hit in hits[:MAX_CANDIDATES]:
 			info = self.info(hit["id"])
 			if not info:
 				continue
 			score = self._score(title, description, years, series, ratio, info)
-			if score > bestScore:  # Przy remisie wygrywa kolejność Filmwebu, czyli popularność.
+			# Przy remisie wygrywa kolejność Filmwebu, czyli popularność.
+			if score > bestScore and (info.get("type") == "serial" or self._fitsSlot(title, years, minutes, info)):
 				best, bestScore = info, score
-		return self.movie(best["id"]) if best and bestScore >= MIN_SCORE else None
+		return self.movie(best["id"]) if best else None
+
+	def _fitsSlot(self, title, years, minutes, info):
+		"""Czy film może być krótką audycją.
+
+		Programy informacyjne nazywają się tak jak filmy ("Panorama", "Pogoda"), dlatego
+		jednowyrazowy tytuł albo nieznany czas trwania musi potwierdzić rok z opisu.
+		"""
+		if not 0 < minutes < SHORT_SLOT:
+			return True
+		duration = self.details(info["id"]).get("duration")
+		if duration and duration > minutes + 5:
+			return False
+		return info.get("year") in years or bool(duration and " " in normalize(title))
 
 	@staticmethod
 	def _score(title, description, years, series, ratio, info):

@@ -1,6 +1,6 @@
 {
-  "version": "1.5",
-  "file": "enigma2-plugin-extensions-filmweb_1.5_all.ipk",
-  "sha256": "b31271c6a91486fe00126c4f5e0b9f54e6b3a3bf00b7dea0657b6bc97d0dd098",
-  "notes": "- okładka filmu obok opisu\n- lewo/prawo: poprzednia i następna audycja na kanale\n- przycisk EPG: lista audycji kanału do wyboru\n- opis i opinie przełącza niebieski przycisk\n- nowa nazwa: Filmweb by Bzyk83"
+  "version": "1.5.1",
+  "file": "enigma2-plugin-extensions-filmweb_1.5.1_all.ipk",
+  "sha256": "ab4f59898064f8bd059f9e8116b41ebe08464e6c238607a908111c57db2c0d5f",
+  "notes": "- oceny krótkich filmów, na przykład \"Epoka lodowcowa: Mamucia gwiazdka\""
 }

@@ -1,5 +1,1 @@
-- okładka filmu obok opisu
-- lewo/prawo: poprzednia i następna audycja na kanale
-- przycisk EPG: lista audycji kanału do wyboru
-- opis i opinie przełącza niebieski przycisk
-- nowa nazwa: Filmweb by Bzyk83
+- oceny krótkich filmów, na przykład "Epoka lodowcowa: Mamucia gwiazdka"

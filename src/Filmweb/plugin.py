@@ -38,8 +38,7 @@ EPG_RANGE = 48 * 60  # min
 WEEKDAYS = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "nd.")
 MAX_CAST = 20
 POSTER_FILE = "/tmp/filmweb-poster.jpg"
-MIN_FILM_DURATION = 60 * 60  # s; krótsze audycje mogą być najwyżej serialem.
-MIN_SERIES_DURATION = 15 * 60
+MIN_DURATION = 10 * 60  # s; przy krótszych audycjach nie dopisujemy oceny do opisu.
 SKIPPED_GENRES = (2, 4)  # Rodzaje DVB: wiadomości i sport.
 
 NAME = "Filmweb by Bzyk83"
@@ -51,16 +50,12 @@ def eventDescription(event):
 	return "%s\n%s" % (event.getShortDescription() or "", event.getExtendedDescription() or "")
 
 
-def allowedTypes(event):
-	"""(czy szukać w ogóle, czy dopuścić filmy) na podstawie długości i rodzaju audycji."""
+def isWorthLookup(event):
 	try:
 		genres = event.getGenreDataList() or []
 	except AttributeError:
 		genres = []
-	duration = event.getDuration()
-	if any(genre[0] in SKIPPED_GENRES for genre in genres) or 0 < duration < MIN_SERIES_DURATION:
-		return False, False
-	return True, duration <= 0 or duration >= MIN_FILM_DURATION
+	return not any(genre[0] in SKIPPED_GENRES for genre in genres) and not 0 < event.getDuration() < MIN_DURATION
 
 
 # --- Ocena w opisie audycji ---------------------------------------------------
@@ -77,8 +72,7 @@ def startLookup(screen):
 	event = screen.event
 	if not event or not config.plugins.filmweb.showInEventView.value:
 		return
-	wanted, films = allowedTypes(event)
-	if not wanted:
+	if not isWorthLookup(event):
 		return
 	name = event.getEventName() or ""
 	token = screen.filmwebToken
@@ -95,7 +89,7 @@ def startLookup(screen):
 	def failed(failure):
 		print("[Filmweb] '%s': %s" % (name, failure.getErrorMessage()))
 
-	deferToThread(client.find, name, eventDescription(event), films).addCallback(found).addErrback(failed)
+	deferToThread(client.find, name, eventDescription(event), event.getDuration() // 60).addCallback(found).addErrback(failed)
 
 
 def patchEventView():
@@ -325,9 +319,7 @@ class FilmwebScreen(Screen):
 
 	def searchProgramme(self):
 		programme = self.programmes[self.position]
-		# Bez tego krótki program "Fakty" dostałby ocenę filmu o tym samym tytule.
-		films = programme.duration >= MIN_FILM_DURATION
-		self.search(self.showMovie, self.findMovie, programme.name, programme.description, films)
+		self.search(self.showMovie, self.findMovie, programme.name, programme.description, programme.duration // 60)
 
 	def chooseProgramme(self):
 		if self.programmes:
@@ -346,8 +338,8 @@ class FilmwebScreen(Screen):
 		self.run("search", callback, self["votes"].setText, function, *args)
 
 	@staticmethod
-	def findMovie(name, description, films=True):
-		movie = client.find(name, description, films)
+	def findMovie(name, description, minutes=0):
+		movie = client.find(name, description, minutes)
 		return movie and (movie, client.details(movie.id))
 
 	@staticmethod

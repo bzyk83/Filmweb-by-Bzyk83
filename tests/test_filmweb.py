@@ -24,9 +24,13 @@ INFO = {
 	151046: {"id": 151046, "title": "Matrix", "originalTitle": "Matrix", "year": 1993, "type": "serial"},
 	1: {"id": 1, "title": "Znachor", "year": 1981, "type": "film"},
 	2: {"id": 2, "title": "Znachor", "year": 2023, "type": "film"},
+	4: {"id": 4, "title": "Mamucia gwiazdka", "year": 2011, "type": "film"},
+	5: {"id": 5, "title": "Panorama", "year": 2020, "type": "film"},
+	6: {"id": 6, "title": "Sport", "year": 1976, "type": "film"},
 	3: {"id": 3, "title": "Rocky III", "originalTitle": "Rocky III", "year": 1982, "type": "film"},
 }
-SEARCH = {"Matrix": [628, 7603, 151046], "Znachor": [2, 1], "Rocky II": [3]}
+SEARCH = {"Matrix": [628, 7603, 151046], "Znachor": [2, 1], "Rocky II": [3], "Mamucia gwiazdka": [4], "Panorama": [5], "Sport": [6]}
+DURATION = {4: 26, 5: 18, 6: None}
 
 
 OPINION = """<div class="opinionBox OpinionBox" data-user-name="%s" data-uuid="x"><meta itemprop="ratingValue" content="%s"/>
@@ -66,7 +70,7 @@ def fakeApi(path):
 	if path.endswith("/rating"):
 		return {"count": 872129, "rate": 7.60197, "countVote1": 15656, "countVote8": 226219, "countVote10": 113110}
 	if path.endswith("/preview"):
-		return {"genres": [{"name": {"text": "Sci-Fi"}}], "duration": 136, "directors": [{"name": "Lana Wachowski"}], "plotOrDescriptionSynopsis": "Haker poznaje prawdę."}
+		return {"genres": [{"name": {"text": "Sci-Fi"}}], "duration": DURATION.get(int(path.split("/")[2]), 136), "directors": [{"name": "Lana Wachowski"}], "plotOrDescriptionSynopsis": "Haker poznaje prawdę."}
 	if path.endswith("/description"):
 		return {"synopsis": "Neo ([person=87]Keanu Reeves[/person]) jest hakerem.\r\n\r\n\r\n"} if "/628/" in path else None
 	raise AssertionError(path)
@@ -114,8 +118,16 @@ class FindTest(unittest.TestCase):
 
 	def test_series(self):
 		self.assertEqual(self.client.find("Matrix odc. 3").id, 151046)
-		self.assertEqual(self.client.find("Matrix", films=False).id, 151046)
-		self.assertIsNone(self.client.find("Znachor", films=False))
+		self.assertEqual(self.client.find("Matrix", minutes=30).id, 151046)
+		self.assertIsNone(self.client.find("Znachor", minutes=30))
+
+	def test_short_films(self):
+		self.assertEqual(self.client.find("Mamucia gwiazdka", minutes=25).id, 4)
+		self.assertIsNone(self.client.find("Mamucia gwiazdka", minutes=15))
+		self.assertIsNone(self.client.find("Panorama", minutes=25))
+		self.assertEqual(self.client.find("Panorama", "film dokumentalny, 2020", minutes=25).id, 5)
+		self.assertIsNone(self.client.find("Sport", minutes=10))
+		self.assertIsNone(self.client.find("Znachor", "Polska 1981", minutes=30))
 
 	def test_rejects_other_part_and_unknown(self):
 		self.assertIsNone(self.client.find("Rocky II"))
