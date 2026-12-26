@@ -1,6 +1,6 @@
-# Filmweb dla OpenATV
+# Filmweb by Bzyk83
 
-Wtyczka Enigma2, która pokazuje oceny filmów i seriali z [filmweb.pl](https://www.filmweb.pl).
+Wtyczka Enigma2 dla OpenATV, która pokazuje oceny filmów i seriali z [filmweb.pl](https://www.filmweb.pl).
 
 - dopisuje ocenę do opisu audycji (przycisk INFO/EPG),
 - ma własne okno z oceną, wykresem rozkładu głosów, opisem i najpopularniejszymi opiniami,

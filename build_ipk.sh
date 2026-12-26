@@ -17,9 +17,9 @@ Version: $VERSION
 Architecture: all
 Section: extra
 Priority: optional
-Maintainer: Filmweb plugin
+Maintainer: Bzyk83
 Depends: enigma2
-Description: Ocena filmu lub serialu z filmweb.pl w opisie audycji
+Description: Filmweb by Bzyk83 - ocena filmu lub serialu z filmweb.pl w opisie audycji
 EOF
 echo "2.0" > "$WORK/debian-binary"
 (cd "$WORK/control" && tar --owner=0 --group=0 --numeric-owner -czf ../control.tar.gz ./control)

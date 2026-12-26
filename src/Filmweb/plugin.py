@@ -40,6 +40,8 @@ MIN_FILM_DURATION = 60 * 60  # s; krótsze audycje mogą być najwyżej serialem
 MIN_SERIES_DURATION = 15 * 60
 SKIPPED_GENRES = (2, 4)  # Rodzaje DVB: wiadomości i sport.
 
+NAME = "Filmweb by Bzyk83"
+
 client = FilmwebClient()
 
 
@@ -211,7 +213,7 @@ class FilmwebScreen(Screen):
 
 	def __init__(self, session, name="", description="", reference=None, begin=0):
 		Screen.__init__(self, session)
-		self.setTitle("Filmweb %s  (MENU: opcje i aktualizacja)" % VERSION)
+		self.setTitle("%s %s  (MENU: opcje i aktualizacja)" % (NAME, VERSION))
 		self.query = cleanTitle(name)
 		self.request = (name, description)
 		self.channel = ""
@@ -483,7 +485,7 @@ class FilmwebScreen(Screen):
 		choices = [("Ustawienia", self.openSetup), ("Sprawdź aktualizację", self.checkUpdate)]
 		if self.programmes:
 			choices.insert(0, ("Program kanału", self.chooseProgramme))
-		self.session.openWithCallback(self.menuChosen, ChoiceBox, title="Filmweb %s" % VERSION, list=choices)
+		self.session.openWithCallback(self.menuChosen, ChoiceBox, title="%s %s" % (NAME, VERSION), list=choices)
 
 	def menuChosen(self, choice):
 		if choice:
@@ -494,7 +496,7 @@ class FilmwebScreen(Screen):
 
 	def announceUpdate(self, release):
 		if release:
-			self.setTitle("Filmweb %s  (MENU: jest nowa wersja %s)" % (VERSION, release.version))
+			self.setTitle("%s %s  (MENU: jest nowa wersja %s)" % (NAME, VERSION, release.version))
 
 	def showMessage(self, text, error=True):
 		self.session.open(MessageBox, text, MessageBox.TYPE_ERROR if error else MessageBox.TYPE_INFO, timeout=10)
@@ -517,7 +519,7 @@ class FilmwebScreen(Screen):
 			self.run("update", self.installUpdate, self.showMessage, downloadRelease, self.release)
 
 	def installUpdate(self, release):
-		self.session.openWithCallback(self.updateInstalled, Console, title="Aktualizacja wtyczki Filmweb", cmdlist=["opkg install %s" % PACKAGE], closeOnSuccess=True)
+		self.session.openWithCallback(self.updateInstalled, Console, title="Aktualizacja: %s" % NAME, cmdlist=["opkg install %s" % PACKAGE], closeOnSuccess=True)
 
 	def updateInstalled(self, *args):
 		if installedVersion(join(dirname(__file__), "version.py")) != self.release.version:
@@ -570,7 +572,7 @@ def Plugins(**kwargs):
 	return [
 		PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, needsRestart=True, fnc=sessionStart),
 		PluginDescriptor(
-			name="Filmweb",
+			name=NAME,
 			description="Ocena filmu lub serialu z filmweb.pl",
 			where=[PluginDescriptor.WHERE_EVENTINFO, PluginDescriptor.WHERE_EXTENSIONSMENU, PluginDescriptor.WHERE_PLUGINMENU],
 			icon="plugin.png",
