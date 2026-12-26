@@ -11,8 +11,6 @@ Wymaga OpenATV 7.0 lub nowszego.
 
 ## Najnowsza wersja: 1.5.1
 
-- oceny krótkich filmów, na przykład „Epoka lodowcowa: Mamucia gwiazdka”
-
 [Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.5.1_all.ipk)
 
 ## Zrzuty ekranu
