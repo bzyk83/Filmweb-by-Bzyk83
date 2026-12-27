@@ -31,9 +31,9 @@ Opinie przy wyłączonym wykresie:
 
 ![Okno wtyczki z opiniami bez wykresu](screenshots/opinie-bez-wykresu.jpg)
 
-Ocena w opisie audycji (przycisk INFO), kolor można wybrać w ustawieniach:
+Oceny z Filmwebu i IMDb w opisie audycji (przycisk INFO). Kolor można wybrać w ustawieniach, a ocena IMDb wymaga [klucza OMDb](#ocena-imdb):
 
-![Opis audycji z oceną z Filmwebu](screenshots/info.jpg)
+![Opis audycji z oceną z Filmwebu i IMDb](screenshots/info.jpg)
 
 Inne wyniki dla filmu (zielony przycisk):
 
