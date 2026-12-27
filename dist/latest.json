@@ -1,6 +1,6 @@
 {
-  "version": "1.8",
-  "file": "enigma2-plugin-extensions-filmweb_1.8_all.ipk",
-  "sha256": "61494d4457aa8345903a16c0a0e157ce23e370af5831f00ad4253015e38ff250",
-  "notes": "- ocena IMDb w opisie audycji, po wpisaniu darmowego klucza OMDb w ustawieniach\n- krótsza linijka z oceną, bez liczby ocen"
+  "version": "1.9",
+  "file": "enigma2-plugin-extensions-filmweb_1.9_all.ipk",
+  "sha256": "d139a88306e3220367176aa2f9793f3585917a5b035f1efaaf7300057b344620",
+  "notes": "- ocena serialu po nazwie folderu: zielony przycisk na liście „Filmy na dysku”\n- przycisk przypisany do wtyczki na liście filmów OpenATV działa też na folderach\n- odcinki bez tytułu w nazwie (np. 01.mkv w folderze Sezon 1) dostają ocenę serialu"
 }

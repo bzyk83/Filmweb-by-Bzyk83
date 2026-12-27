@@ -1,2 +1,3 @@
-- ocena IMDb w opisie audycji, po wpisaniu darmowego klucza OMDb w ustawieniach
-- krótsza linijka z oceną, bez liczby ocen
+- ocena serialu po nazwie folderu: zielony przycisk na liście „Filmy na dysku”
+- przycisk przypisany do wtyczki na liście filmów OpenATV działa też na folderach
+- odcinki bez tytułu w nazwie (np. 01.mkv w folderze Sezon 1) dostają ocenę serialu

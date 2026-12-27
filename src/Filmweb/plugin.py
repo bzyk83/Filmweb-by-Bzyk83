@@ -8,6 +8,7 @@ from twisted.internet.threads import deferToThread
 from Components.ActionMap import ActionMap
 from Components.config import ConfigDirectory, ConfigPassword, ConfigSelection, ConfigSubsection, ConfigYesNo, config
 from Components.Label import Label
+from Components.MenuList import MenuList
 from Components.Pixmap import Pixmap
 from Components.ProgressBar import ProgressBar
 from Components.ScrollLabel import ScrollLabel
@@ -25,8 +26,8 @@ from Screens.Standby import QUIT_RESTART, TryQuitMainloop
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 from ServiceReference import ServiceReference
 
-from .disk import isInside, listMovies
-from .filmweb import FilmwebClient, FilmwebError, cleanTitle, downloadPoster, fileTitles, formatCount, formatRate, formatShare, isVideoFile
+from .disk import isInside, listMovies, pathRequests, pathTitle
+from .filmweb import FilmwebClient, FilmwebError, cleanTitle, downloadPoster, formatCount, formatRate, formatShare, isVideoFile
 from .imdb import ImdbClient, ImdbError
 from .updater import PACKAGE, UpdateError, downloadRelease, installedVersion, newerRelease
 from .version import VERSION
@@ -213,20 +214,16 @@ def isRecording(reference):
 	return bool(reference and reference.getPath() and "://" not in reference.getPath())
 
 
-def fileRequests(path):
-	return fileTitles(basename(path.rstrip("/")))
-
-
-def diskRequests(reference):
-	"""Kolejne próby wyszukania filmu z dysku: lista par (tytuł, opis)."""
+def recordingRequests(reference):
+	"""Tytuł i opis z EPG dla nagrania albo None, gdy trzeba je odczytać z nazwy pliku."""
 	path = reference.getPath()
-	if path.lower().endswith(".ts"):  # Nagranie ma tytuł i opis z EPG.
+	if path.lower().endswith(".ts"):
 		info = eServiceCenter.getInstance().info(reference)
 		name = info and info.getName(reference)
 		if name and not isVideoFile(name):
 			event = info.getEvent(reference)
 			return [(name, eventDescription(event) if event else "")]
-	return fileRequests(path)
+	return None
 
 
 def readFolder(folder):
@@ -255,6 +252,52 @@ class FilmwebSetup(Setup):
 		if folder:
 			config.plugins.filmweb.movieFolder.value = folder
 			self["config"].invalidateCurrent()
+
+
+class FilmwebDisk(Screen):
+	"""Lista folderów i filmów. Zamyka się z pozycją i sposobem jej użycia ("open" albo "rate")."""
+
+	skin = """
+	<screen name="FilmwebDisk" position="center,center" size="1000,626" resolution="1280,720">
+		<widget name="folder" position="20,12" size="960,34" font="Regular;24" foregroundColor="#00ffc200" noWrap="1" />
+		<widget name="list" position="20,56" size="960,504" font="Regular;24" itemHeight="36" scrollbarMode="showOnDemand" />
+		<eLabel position="20,574" size="5,40" backgroundColor="#00c00000" />
+		<widget source="key_red" render="Label" position="32,574" size="170,40" font="Regular;20" valign="center" />
+		<eLabel position="212,574" size="5,40" backgroundColor="#0000a000" />
+		<widget source="key_green" render="Label" position="224,574" size="250,40" font="Regular;20" valign="center" />
+		<widget name="hint" position="490,574" size="490,40" font="Regular;20" halign="right" valign="center" />
+	</screen>"""
+
+	def __init__(self, session, title, choices, selection=0):
+		Screen.__init__(self, session)
+		self.setTitle(title)
+		self.selection = selection
+		self["folder"] = Label(title)
+		self["list"] = MenuList(choices)
+		self["key_red"] = StaticText("Zamknij")
+		self["key_green"] = StaticText("Pokaż ocenę")
+		self["hint"] = Label("OK: otwórz folder lub film")
+		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {
+			"cancel": self.close,
+			"red": self.close,
+			"ok": self.openCurrent,
+			"green": self.rateCurrent,
+		}, -1)
+		self.onLayoutFinish.append(self.selectPrevious)
+
+	def selectPrevious(self):
+		self["list"].moveToIndex(self.selection)
+
+	def openCurrent(self):
+		self.finish("open")
+
+	def rateCurrent(self):
+		self.finish("rate")
+
+	def finish(self, action):
+		current = self["list"].getCurrent()
+		if current:
+			self.close(current[1], action)
 
 
 class FilmwebScreen(Screen):
@@ -319,8 +362,8 @@ class FilmwebScreen(Screen):
 		Screen.__init__(self, session)
 		self.setTitle("%s %s" % (NAME, VERSION))
 		self.requests = requests or [(name, description)]
-		self.query = cleanTitle(self.requests[-1][0])
-		self.source = source
+		self.source = source  # Film, nagranie albo folder z dysku.
+		self.query = cleanTitle(self.requests[0][0]) if requests or not source else pathTitle(source)
 		self.channel = ""
 		self.programmes = []
 		self.position = 0
@@ -384,8 +427,10 @@ class FilmwebScreen(Screen):
 		self.showProgramme()
 		if self.source:
 			self["event"].setText("Dysk: %s" % basename(self.source.rstrip("/")))
-		if self.query:
-			self.search(self.showMovie, self.findFirst, self.requests)
+		if self.query and self.source and not self.requests[0][0]:
+			self.search(self.showMovie, self.findPath, self.source)
+		elif self.query:
+			self.search(self.showMovie, self.findMovie, *self.requests[0])
 		else:
 			self["votes"].setText("Brak tytułu. Żółty przycisk pozwala go wpisać.")
 		if config.plugins.filmweb.checkUpdates.value:
@@ -512,28 +557,29 @@ class FilmwebScreen(Screen):
 			if entry and entry.path in (previous, self.source):
 				selection = index  # Po powrocie zaznaczony jest folder, z którego się wyszło, albo ostatni film.
 		if choices:
-			self.session.openWithCallback(self.diskChosen, ChoiceBox, title="Filmy: %s" % (basename(folder) or folder), list=choices, selection=selection)
+			self.session.openWithCallback(self.diskChosen, FilmwebDisk, "Filmy: %s" % (basename(folder) or folder), choices, selection)
 		else:
 			self.showMessage("W folderze %s nie ma filmów. Inny folder można wybrać w ustawieniach wtyczki." % folder, error=False)
 
-	def diskChosen(self, choice):
-		if not choice:
+	def diskChosen(self, entry=None, action=None):
+		"""Wybór z listy. entry to pozycja, None oznacza folder wyżej; brak argumentów to zamknięcie listy."""
+		if not action:
 			return
-		entry = choice[1]
-		if entry is None:
-			self.openFolder(dirname(FilmwebScreen.folder))
-		elif entry.folder:
-			self.openFolder(entry.path)
-		else:
-			self.selectFile(entry.path)
+		if action == "open" and (entry is None or entry.folder):
+			self.openFolder(entry.path if entry else dirname(FilmwebScreen.folder))
+		else:  # Zielony na [..] ocenia folder, który jest właśnie otwarty.
+			self.selectPath(entry.path if entry else FilmwebScreen.folder)
 
-	def selectFile(self, path):
-		requests = diskRequests(eServiceReference(1, 0, path))
+	def selectPath(self, path):
+		requests = recordingRequests(eServiceReference(1, 0, path))
 		self.source = path
-		self.query = cleanTitle(requests[-1][0])
+		self.query = cleanTitle(requests[0][0]) if requests else pathTitle(path)
 		self["event"].setText("Dysk: %s" % basename(path))
 		self.clearMovie("")
-		self.search(self.showMovie, self.findFirst, requests)
+		if requests:
+			self.search(self.showMovie, self.findMovie, *requests[0])
+		else:
+			self.search(self.showMovie, self.findPath, path)
 
 	# Film
 
@@ -548,8 +594,8 @@ class FilmwebScreen(Screen):
 		return movie and (movie, client.details(movie.id))
 
 	@staticmethod
-	def findFirst(requests):
-		for request in requests:
+	def findPath(path):
+		for request in pathRequests(path):
 			result = FilmwebScreen.findMovie(*request)
 			if result:
 				return result
@@ -818,7 +864,7 @@ def main(session, service=None, event=None, eventName="", **kwargs):
 		reference = session.nav.getCurrentlyPlayingServiceReference()
 	if isRecording(reference):
 		if isVideoFile(name):  # Zamiast tytułu jest tylko nazwa pliku.
-			session.open(FilmwebScreen, requests=fileRequests(reference.getPath()), source=reference.getPath())
+			session.open(FilmwebScreen, source=reference.getPath())
 			return
 		reference = None  # Nagranie nie ma kolejnych audycji.
 	session.open(FilmwebScreen, name, description, reference, begin)
@@ -826,11 +872,35 @@ def main(session, service=None, event=None, eventName="", **kwargs):
 
 def movieList(session, service, **kwargs):
 	"""Pozycja w menu listy filmów OpenATV."""
-	session.open(FilmwebScreen, requests=diskRequests(service), source=service.getPath())
+	session.open(FilmwebScreen, requests=recordingRequests(service), source=service.getPath())
+
+
+def patchMovieList():
+	"""Przycisk przypisany do wtyczki na liście filmów OpenATV działa też na folderach. Sam system pomija wtedy wtyczki."""
+	from Screens.MovieSelection import MovieSelection
+	if hasattr(MovieSelection, "filmwebCallButton"):
+		return
+	original = MovieSelection._callButton
+
+	def callButton(self, name):
+		if name == "@%s" % NAME:
+			item = self.getCurrentSelection()
+			# Pozycja ".." nie ma danych w item[1].
+			if item and item[0] and item[1] and item[0].flags & eServiceReference.mustDescent and item[0].getPath().startswith("/"):
+				self.session.open(FilmwebScreen, source=item[0].getPath())
+				return
+		original(self, name)
+
+	MovieSelection.filmwebCallButton = original
+	MovieSelection._callButton = callButton
 
 
 def sessionStart(session=None, **kwargs):
 	patchEventView()
+	try:
+		patchMovieList()
+	except (ImportError, AttributeError) as err:  # Inna wersja systemu; reszta wtyczki działa bez tego.
+		print("[Filmweb] Lista filmów: %s" % err)
 
 
 def Plugins(**kwargs):

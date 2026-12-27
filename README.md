@@ -9,9 +9,9 @@ Wtyczka Enigma2 dla OpenATV, która pokazuje oceny filmów i seriali z [filmweb.
 
 Wymaga OpenATV 7.0 lub nowszego.
 
-## Najnowsza wersja: 1.8
+## Najnowsza wersja: 1.9
 
-[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.8_all.ipk)
+[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.9_all.ipk)
 
 ## Zrzuty ekranu
 
@@ -79,9 +79,11 @@ Potem zrestartuj GUI. O nowej wersji wtyczka powie sama po otwarciu jej okna. Mo
 
 ## Filmy na dysku
 
-Wybierz **MENU > Filmy na dysku**, a potem film z listy. Folder ustawisz w **MENU > Ustawienia > Folder z filmami**. Ocenę otworzysz też z menu listy filmów OpenATV, pozycją „Ocena filmu z Filmwebu”.
+Wybierz **MENU > Filmy na dysku**, a potem film z listy (OK). Folder ustawisz w **MENU > Ustawienia > Folder z filmami**. Ocenę otworzysz też z menu listy filmów OpenATV, pozycją „Ocena filmu z Filmwebu”.
 
-Możesz też przypisać ocenę do jednego przycisku. Na liście filmów OpenATV naciśnij **MENU > Ustawienia...**, znajdź wśród ustawień przycisków wybrany kolor (na przykład długie naciśnięcie żółtego), ustaw „Ocena filmu z Filmwebu” i zapisz.
+Możesz też przypisać ocenę do jednego przycisku. Na liście filmów OpenATV naciśnij **MENU > Ustawienia...**, znajdź wśród ustawień przycisków wybrany kolor (na przykład długie naciśnięcie żółtego), ustaw „Ocena filmu z Filmwebu” i zapisz. Ten przycisk działa także na zaznaczonym folderze.
+
+Serial ocenisz bez wchodzenia w odcinki. Zaznacz jego folder na liście „Filmy na dysku” i naciśnij zielony przycisk (OK otwiera folder). Nazwa może mieć dopisek sezonu, na przykład `Fargo S01`, a przy folderze `Sezon 1` liczy się nazwa folderu wyżej.
 
 Tytuł i rok wtyczka odczytuje z danych nagrania albo z nazwy pliku. Najpewniej rozpoznaje nazwy z rokiem, na przykład `Matrix (1999).mkv`.
 

@@ -32,9 +32,11 @@ INFO = {
 	6: {"id": 6, "title": "Sport", "year": 1976, "type": "film"},
 	7: {"id": 7, "title": "Zasady walki II - Zdrada", "originalTitle": "The Art of War II: Betrayal", "year": 2008, "type": "film"},
 	8: {"id": 8, "title": "Zasady walki 3: Kara", "originalTitle": "The Art of War III: Retribution", "year": 2009, "type": "film"},
+	9: {"id": 9, "title": "Fargo", "year": 1996, "type": "film"},
+	10: {"id": 10, "title": "Fargo", "year": 2014, "type": "serial"},
 	3: {"id": 3, "title": "Rocky III", "originalTitle": "Rocky III", "year": 1982, "type": "film"},
 }
-SEARCH = {"Matrix": [628, 7603, 151046], "Znachor": [2, 1], "Rocky II": [3], "Rocky 3": [3], "Rocky 2": [3], "Zasady walki 2 - Zdrada": [3, 7], "Zasady walki 3 - Zdrada": [7], "zasady walki kara": [7, 8], "Zasady walki 3": [7, 8], "Mamucia gwiazdka": [4], "Panorama": [5], "Sport": [6]}
+SEARCH = {"Fargo": [9, 10], "Matrix": [628, 7603, 151046], "Znachor": [2, 1], "Rocky II": [3], "Rocky 3": [3], "Rocky 2": [3], "Zasady walki 2 - Zdrada": [3, 7], "Zasady walki 3 - Zdrada": [7], "zasady walki kara": [7, 8], "Zasady walki 3": [7, 8], "Mamucia gwiazdka": [4], "Panorama": [5], "Sport": [6]}
 DURATION = {4: 26, 5: 18, 6: None}
 
 
@@ -183,6 +185,42 @@ class DiskTest(unittest.TestCase):
 		self.assertRaises(OSError, disk.listMovies, root)
 		self.assertTrue(disk.isInside("/media/hdd/movie/x", "/media/hdd/movie/"))
 		self.assertFalse(disk.isInside("/media/hdd/movie2", "/media/hdd/movie/"))
+
+
+	def test_requests(self):
+		fargo = [("Fargo", "serial")]
+		tree = {
+			"Fargo/Sezon 1/01.mkv": fargo,
+			"Fargo/Sezon 1/S01E02 - Pilot.mkv": fargo,
+			"Fargo/Sezon 1": fargo,
+			"Fargo": fargo,
+			"Fargo.S02.1080p.WEB/Fargo.S02E03.1080p.mkv": fargo,
+			"Fargo.S02.1080p.WEB": fargo,
+			"Fargo - Season 1 (2014)/a.mkv": [("Fargo", "serial 2014")],
+			"Fargo (1996)/x.mkv": [("x", "")],
+			"Fargo (1996)": [("Fargo", "1996")],
+			"The.Office.US/The.Office.US.1x02.mkv": [("The Office", "serial")],
+			"Stranger Things 4/E01.mkv": [("Stranger Things 4", "serial"), ("Stranger Things", "serial")],
+			"Czterej pancerni/01 - Zaloga.avi": [("01 - Zaloga", ""), ("Czterej pancerni", "serial")],
+			"Czterej pancerni/02 - Radosc.avi": [("02 - Radosc", ""), ("Czterej pancerni", "serial")],
+			"Filmy/300.mkv": [("300", "")],
+			"Filmy/12 malp.mkv": [("12 malp", "")],
+			"Seriale/S01E01.mkv": [("S01E01", "")],
+			"Sezon na misia": [("Sezon na misia", "")],
+		}
+		with tempfile.TemporaryDirectory() as root:
+			for name in tree:
+				path = os.path.join(root, name)
+				if name.endswith((".mkv", ".avi")):
+					os.makedirs(os.path.dirname(path), exist_ok=True)
+					open(path, "w").close()
+				else:
+					os.makedirs(path, exist_ok=True)
+			for name, expected in tree.items():
+				self.assertEqual(disk.pathRequests(os.path.join(root, name)), expected, name)
+			for name in ("Fargo/Sezon 1/01.mkv", "Fargo/Sezon 1/", "Fargo.S02.1080p.WEB/Fargo.S02E03.1080p.mkv", "Fargo (1996)"):
+				self.assertEqual(disk.pathTitle(os.path.join(root, name)), "Fargo", name)
+		self.assertEqual(disk.folderRequests("/media/hdd/Sezon 1"), [])
 
 
 class FindTest(unittest.TestCase):
@@ -447,8 +485,10 @@ class Descriptor:
 
 
 class Reference:
+	mustDescent = 1
+
 	def __init__(self, kind, flags, path):
-		self.path = path
+		self.path, self.flags = path, flags
 
 	def getPath(self):
 		return self.path
@@ -481,6 +521,7 @@ def loadPlugin():
 		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
 		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, ConfigDirectory=Value, ConfigPassword=lambda default, fixed_size: Value(default), ConfigSelection=lambda default, choices: Value(default), config=config),
 		"Components.Label": stub("l", Label=Widget),
+		"Components.MenuList": stub("ml", MenuList=lambda items: mock.Mock(items=items)),
 		"Components.Pixmap": stub("px", Pixmap=Widget),
 		"Components.ProgressBar": stub("pb", ProgressBar=Widget),
 		"Components.ScrollLabel": stub("s", ScrollLabel=Widget),
@@ -496,6 +537,7 @@ def loadPlugin():
 		"Screens.Console": stub("co", Console="Console"),
 		"Screens.EventView": stub("ev", EventViewBase=type("EventViewBase", (EventViewBase,), {})),
 		"Screens.MessageBox": stub("mb", MessageBox=mock.Mock(TYPE_YESNO=0, TYPE_INFO=1, TYPE_ERROR=3)),
+		"Screens.MovieSelection": stub("ms", MovieSelection=type("MovieSelection", (), {"_callButton": lambda self, name: self.called.append(name)})),
 		"Screens.Screen": stub("sc", Screen=Screen),
 		"Screens.Setup": stub("se", Setup=Setup),
 		"Screens.Standby": stub("sb", QUIT_RESTART=3, TryQuitMainloop="TryQuitMainloop"),
@@ -504,6 +546,8 @@ def loadPlugin():
 	sys.modules.pop("Filmweb.plugin", None)
 	with mock.patch.dict(sys.modules, modules):
 		plugin = importlib.import_module("Filmweb.plugin")
+		plugin.sessionStart()  # Tu działa import MovieSelection wewnątrz funkcji.
+		plugin.MovieSelectionForTest = sys.modules["Screens.MovieSelection"].MovieSelection
 	plugin.client = FilmwebClient(fakeFetch)
 	plugin.config.plugins.filmweb.checkUpdates.value = False
 	plugin.downloadPoster = lambda path: b"\xff\xd8" if path else None
@@ -790,37 +834,51 @@ class PluginTest(unittest.TestCase):
 		screen = self.window("Znachor", "Polska 1981")
 		with tempfile.TemporaryDirectory() as root:
 			os.makedirs(os.path.join(root, "Filmy"))
-			for name in ("Filmy/Matrix.1999.1080p.mkv", "Filmy/Nieznany.avi", "nagranie.ts"):
+			os.makedirs(os.path.join(root, "Fargo/Sezon 1"))
+			for name in ("Fargo/Sezon 1/01.mkv", "Filmy/Matrix.1999.1080p.mkv", "Filmy/Nieznany.avi", "nagranie.ts"):
 				open(os.path.join(root, name), "w").close()
 			self.plugin.config.plugins.filmweb.movieFolder.value = root + "/"
 			opened = screen.session.openWithCallback
 
 			def names():
-				return [name for name, _entry in opened.call_args[1]["list"]]
+				return [name for name, _entry in opened.call_args[0][3]]
 
-			def choose(index):
-				screen.diskChosen(opened.call_args[1]["list"][index])
+			def choose(index, action="open"):
+				self.assertEqual(opened.call_args[0][1], self.plugin.FilmwebDisk)
+				screen.diskChosen(opened.call_args[0][3][index][1], action)
 				self.flush()
 			screen.openDisk()
 			self.flush()
-			self.assertEqual(names(), ["[Filmy]", "nagranie.ts"])
+			self.assertEqual(names(), ["[Fargo]", "[Filmy]", "nagranie.ts"])
+			choose(0, "rate")  # Ocena folderu bez wchodzenia do niego.
+			self.assertEqual((screen["title"].text, screen["event"].text), ("Fargo (2014)", "Dysk: Fargo"))
+			screen.openDisk()
+			self.flush()
+			self.assertEqual((names()[0], opened.call_args[0][4]), ("[Fargo]", 0))
 			choose(0)
+			self.assertEqual(names(), ["[..]", "[Sezon 1]"])
+			screen.clearMovie("")
+			choose(0, "rate")  # Zielony na [..] ocenia otwarty folder.
+			self.assertEqual(screen["title"].text, "Fargo (2014)")
+			choose(0)
+			screen.diskChosen()  # EXIT
+			choose(1)
 			self.assertEqual(names(), ["[..]", "Matrix.1999.1080p.mkv", "Nieznany.avi"])
 			choose(1)
 			self.assertEqual(screen["title"].text, "Matrix (1999)")
 			self.assertEqual(screen["event"].text, "Dysk: Matrix.1999.1080p.mkv")
 			screen.openDisk()  # Wraca do ostatniego folderu i filmu.
 			self.flush()
-			self.assertEqual(opened.call_args[1]["selection"], 1)
+			self.assertEqual(opened.call_args[0][4], 1)
 			choose(2)
 			self.assertIn("Nie znaleziono", screen["votes"].text)
 			self.assertEqual(screen.query, "Nieznany")
 			choose(0)
-			self.assertEqual((names()[0], opened.call_args[1]["selection"]), ("[Filmy]", 0))
+			self.assertEqual((names()[1], opened.call_args[0][4]), ("[Filmy]", 1))
 			info = self.plugin.eServiceCenter.getInstance().info.return_value
 			info.getName.return_value = "Znachor"
 			info.getEvent.return_value = Event("Znachor", "Polska 1981")
-			choose(1)
+			choose(2)
 			self.assertEqual(screen["title"].text, "Znachor (1981)")
 			screen.openFolder(root + "/brak")
 			self.flush()
@@ -833,6 +891,41 @@ class PluginTest(unittest.TestCase):
 			screen.execing = True
 		screen.openDisk()  # Folderu już nie ma, więc trzeba wybrać inny.
 		self.assertEqual(opened.call_args[0][1], "LocationBox")
+
+	def test_disk_window(self):
+		entry = disk.Entry("/x/Fargo", "Fargo", True)
+		screen = self.plugin.FilmwebDisk(mock.Mock(), "Filmy", [("[..]", None), ("[Fargo]", entry)], 1)
+		screen.createGUIScreen()
+		screen["list"].moveToIndex.assert_called_with(1)
+		names = set(re.findall(r'(?:name|source)="(\w+)"', screen.skin)) - {"FilmwebDisk"}
+		self.assertEqual(names, set(screen) - {"actions"})
+		screen.close = mock.Mock()
+		screen["list"].getCurrent.return_value = ("[Fargo]", entry)
+		screen.openCurrent()
+		screen.rateCurrent()
+		screen["list"].getCurrent.return_value = None
+		screen.rateCurrent()
+		self.assertEqual([call[0] for call in screen.close.call_args_list], [(entry, "open"), (entry, "rate")])
+
+	def test_movie_list_button_on_folder(self):
+		movies = self.plugin.MovieSelectionForTest()
+		movies.called, movies.session = [], mock.Mock()
+		button = "@" + self.plugin.NAME
+
+		def press(name, item):
+			movies.getCurrentSelection = lambda: item
+			movies._callButton(name)
+		folder = Reference(2, 1, "/media/hdd/movie/Fargo/")
+		press(button, (folder, "info"))
+		self.assertEqual(movies.called, [])
+		self.assertEqual(self.window(**movies.session.open.call_args[1])["title"].text, "Fargo (1996)")
+		movies.session.open.reset_mock()
+		press(button, (folder, None))  # ".."
+		press(button, (Reference(1, 0, "/x.mkv"), "info"))
+		press(button, None)
+		press("delete", (folder, "info"))
+		self.assertEqual(movies.called, [button] * 3 + ["delete"])
+		movies.session.open.assert_not_called()
 
 	def test_folder_setting(self):
 		setup = self.plugin.FilmwebSetup(mock.Mock())
