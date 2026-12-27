@@ -2,7 +2,7 @@
 from os.path import dirname, join
 from time import localtime, strftime, time
 
-from enigma import eEPGCache, ePicLoad, eTimer
+from enigma import eEPGCache, ePicLoad, ePoint, eTimer
 from twisted.internet.threads import deferToThread
 
 from Components.ActionMap import ActionMap
@@ -198,6 +198,7 @@ class FilmwebScreen(Screen):
 		<widget name="tab" position="20,252" size="960,28" font="Regular;20" foregroundColor="#00ffc200" />
 		<widget name="poster" position="20,284" size="190,280" />
 		<widget name="description" position="224,284" size="756,280" font="Regular;22" />
+		<widget name="descriptionHigh" position="224,238" size="756,326" font="Regular;22" />
 		<eLabel position="20,574" size="5,40" backgroundColor="#00c00000" />
 		<widget source="key_red" render="Label" position="32,574" size="170,40" font="Regular;20" valign="center" />
 		<eLabel position="212,574" size="5,40" backgroundColor="#0000a000" />
@@ -249,6 +250,7 @@ class FilmwebScreen(Screen):
 		self["tab"] = Label()
 		self["poster"] = Pixmap()
 		self["description"] = ScrollLabel()
+		self["descriptionHigh"] = ScrollLabel()  # Zastępuje "description", gdy wykres jest wyłączony.
 		self["key_red"] = StaticText("Zamknij")
 		self["key_green"] = StaticText("Inne wyniki")
 		self["key_yellow"] = StaticText("Wpisz tytuł")
@@ -262,8 +264,8 @@ class FilmwebScreen(Screen):
 			"yellow": self.enterTitle,
 			"blue": self.switchTab,
 			"menu": self.openMenu,
-			"up": self["description"].pageUp,
-			"down": self["description"].pageDown,
+			"up": self.scrollUp,
+			"down": self.scrollDown,
 			"left": self.previousProgramme,
 			"right": self.nextProgramme,
 		}, -1)
@@ -274,6 +276,7 @@ class FilmwebScreen(Screen):
 
 	def firstLookup(self):
 		self["poster"].hide()
+		self.positions = {name: self[name].instance.position() for name in ("tab", "poster")}
 		self.applySettings()
 		self.showProgramme()
 		if self.query:
@@ -284,12 +287,33 @@ class FilmwebScreen(Screen):
 			self.run("update", self.updateFound, None, newerRelease)
 
 	def applySettings(self, *args):
-		names = ["chartTitle"] + ["%s%d" % (kind, note) for kind in ("note", "bar", "share") for note in range(1, 11)]
+		chart = config.plugins.filmweb.showChart.value
+		names = ["chartTitle", "description"] + ["%s%d" % (kind, note) for kind in ("note", "bar", "share") for note in range(1, 11)]
 		for name in names:
-			if config.plugins.filmweb.showChart.value:
-				self[name].show()
-			else:
-				self[name].hide()
+			self.setVisible(name, chart)
+		self.setVisible("descriptionHigh", not chart)
+		# Nagłówek i okładka idą w górę razem z opisem.
+		shift = 0 if chart else self["description"].instance.position().y() - self["descriptionHigh"].instance.position().y()
+		for name, position in self.positions.items():
+			self[name].instance.move(ePoint(position.x(), position.y() - shift))
+
+	def setVisible(self, name, visible):
+		if visible:
+			self[name].show()
+		else:
+			self[name].hide()
+
+	def setInfo(self, text):
+		self["description"].setText(text)
+		self["descriptionHigh"].setText(text)
+
+	def scrollUp(self):
+		self["description"].pageUp()
+		self["descriptionHigh"].pageUp()
+
+	def scrollDown(self):
+		self["description"].pageDown()
+		self["descriptionHigh"].pageDown()
 
 	def forget(self):
 		self.browseTimer.stop()
@@ -443,7 +467,7 @@ class FilmwebScreen(Screen):
 	def showExtras(self, result):
 		self.infoText = self.formatInfo(self.lastResult[1], *result)
 		if not self.opinionsShown:
-			self["description"].setText(self.infoText)
+			self.setInfo(self.infoText)
 
 	@staticmethod
 	def formatInfo(details, description, cast):
@@ -469,7 +493,7 @@ class FilmwebScreen(Screen):
 		self.opinionsShown = False
 		self["tab"].setText("Opis i obsada  (góra/dół: przewijanie)")
 		self["key_blue"].setText("Opinie")
-		self["description"].setText(self.infoText)
+		self.setInfo(self.infoText)
 
 	def switchTab(self):
 		if self.opinionsShown:
@@ -479,11 +503,11 @@ class FilmwebScreen(Screen):
 			self.opinionsShown = True
 			self["tab"].setText("Najpopularniejsze opinie  (góra/dół: przewijanie)")
 			self["key_blue"].setText("Opis")
-			self["description"].setText("Pobieram opinie...")
-			self.run("opinions", self.showOpinions, self["description"].setText, client.opinions, movie.id, movie.type)
+			self.setInfo("Pobieram opinie...")
+			self.run("opinions", self.showOpinions, self.setInfo, client.opinions, movie.id, movie.type)
 
 	def showOpinions(self, opinions):
-		self["description"].setText(formatOpinions(opinions))
+		self.setInfo(formatOpinions(opinions))
 
 	# Inne wyniki i ręczne wpisywanie
 

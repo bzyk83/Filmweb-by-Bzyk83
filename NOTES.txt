@@ -1,3 +1,1 @@
-- wykres ocen można wyłączyć w ustawieniach
-- wtyczka sama informuje o nowej wersji po otwarciu okna
-- przycisk MENU na dolnym pasku
+- przy wyłączonym wykresie opis jest wyżej i mieści więcej tekstu

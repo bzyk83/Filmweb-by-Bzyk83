@@ -1,6 +1,6 @@
 {
-  "version": "1.6",
-  "file": "enigma2-plugin-extensions-filmweb_1.6_all.ipk",
-  "sha256": "f18562c1880c3eec34308f4c54b089f5c6d38d04d08b8a8a4863fa83018ef2b3",
-  "notes": "- wykres ocen można wyłączyć w ustawieniach\n- wtyczka sama informuje o nowej wersji po otwarciu okna\n- przycisk MENU na dolnym pasku"
+  "version": "1.6.1",
+  "file": "enigma2-plugin-extensions-filmweb_1.6.1_all.ipk",
+  "sha256": "f055dc317e99041af22b064b54cb198ebbe103576eb0455b3f253aa4cf3342a1",
+  "notes": "- przy wyłączonym wykresie opis jest wyżej i mieści więcej tekstu"
 }

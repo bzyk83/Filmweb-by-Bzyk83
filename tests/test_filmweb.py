@@ -220,11 +220,16 @@ class UpdaterTest(unittest.TestCase):
 
 # --- Atrapy Enigmy2 ---
 
+class Point:
+	def __init__(self, x, y):
+		self.x, self.y = (lambda: x), (lambda: y)
+
+
 class Widget:
 	def __init__(self, text=""):
 		self.text = text
 		self.visible = True
-		self.instance = mock.Mock()
+		self.instance = mock.Mock(position=lambda: Point(20, 300))
 
 	def show(self):
 		self.visible = True
@@ -371,7 +376,7 @@ def loadPlugin():
 		return deferred
 
 	modules = {
-		"enigma": stub("enigma", eTimer=Timer, ePicLoad=PicLoad, eEPGCache=mock.Mock()),
+		"enigma": stub("enigma", eTimer=Timer, ePoint=Point, ePicLoad=PicLoad, eEPGCache=mock.Mock()),
 		"twisted.internet.threads": stub("threads", deferToThread=deferToThread),
 		"Components": stub("Components"),
 		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
@@ -593,6 +598,24 @@ class PluginTest(unittest.TestCase):
 		screen = self.window("Matrix")
 		self.assertFalse(any(screen[name].visible for name in names))
 		self.assertEqual(screen["rate"].text, "7,6")
+
+	def test_description_moves_up_without_chart(self):
+		screen = self.window("Matrix")
+		screen["descriptionHigh"].instance.position = lambda: Point(224, 254)
+
+		def state():
+			tops = [screen[name].instance.move.call_args[0][0].y() for name in ("tab", "poster")]
+			return screen["description"].visible, screen["descriptionHigh"].visible, tops
+		self.assertEqual(state(), (True, False, [300, 300]))
+		for _ in range(2):  # Ponowne zapisanie ustawień nie może przesuwać dalej.
+			self.plugin.config.plugins.filmweb.showChart.value = False
+			screen.applySettings()
+			self.assertEqual(state(), (False, True, [254, 254]))
+		self.assertEqual(screen["descriptionHigh"].text, screen["description"].text)
+		self.assertTrue(screen["descriptionHigh"].text.startswith("Neo"))
+		self.plugin.config.plugins.filmweb.showChart.value = True
+		screen.applySettings()
+		self.assertEqual(state(), (True, False, [300, 300]))
 
 	def test_update_popup(self):
 		self.plugin.config.plugins.filmweb.checkUpdates.value = True
