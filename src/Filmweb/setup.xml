@@ -2,6 +2,7 @@
 	<setup key="Filmweb" title="Filmweb by Bzyk83 - ustawienia">
 		<item level="0" text="Ocena w opisie audycji" description="Dopisuje ocenę z Filmwebu do opisu filmu lub serialu otwieranego przyciskiem INFO/EPG.">config.plugins.filmweb.showInEventView</item>
 		<item level="0" text="Ocena krytyków" description="Pokazuje także średnią ocenę krytyków.">config.plugins.filmweb.showCritics</item>
-		<item level="0" text="Sprawdzaj aktualizacje" description="Raz na dobę, przy otwarciu okna wtyczki, sprawdza na GitHubie, czy jest nowa wersja. Instalacja zawsze wymaga potwierdzenia.">config.plugins.filmweb.checkUpdates</item>
+		<item level="0" text="Wykres ocen" description="Pokazuje w oknie wtyczki wykres z procentem głosów na oceny od 1 do 10.">config.plugins.filmweb.showChart</item>
+		<item level="0" text="Informuj o aktualizacji" description="Po otwarciu okna wtyczki sprawdza na GitHubie, czy jest nowa wersja, i pyta, czy ją zainstalować.">config.plugins.filmweb.checkUpdates</item>
 	</setup>
 </setupxml>

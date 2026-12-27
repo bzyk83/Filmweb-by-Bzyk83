@@ -30,9 +30,11 @@ from .version import VERSION
 config.plugins.filmweb = ConfigSubsection()
 config.plugins.filmweb.showInEventView = ConfigYesNo(default=True)
 config.plugins.filmweb.showCritics = ConfigYesNo(default=True)
+config.plugins.filmweb.showChart = ConfigYesNo(default=True)
 config.plugins.filmweb.checkUpdates = ConfigYesNo(default=True)
 
 LOOKUP_DELAY = 600  # ms; przy szybkim przeglądaniu EPG nie pytamy o każdą audycję.
+DIALOG_DELAY = 1000  # ms; tyle czekamy z pytaniem o aktualizację, gdy otwarte jest inne okno.
 BROWSE_DELAY = 400  # ms; to samo przy przechodzeniu między audycjami w oknie wtyczki.
 EPG_RANGE = 48 * 60  # min
 WEEKDAYS = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "nd.")
@@ -162,55 +164,57 @@ class FilmwebScreen(Screen):
 		<widget name="subtitle" position="20,84" size="960,28" font="Regular;20" noWrap="1" />
 		<widget name="rate" position="20,126" size="180,80" font="Regular;64" foregroundColor="#00ffc200" valign="center" />
 		<widget name="votes" position="205,126" size="365,80" font="Regular;22" valign="center" />
-		<eLabel text="Procent głosów na oceny od 1 do 10" position="580,116" size="400,20" font="Regular;16" halign="center" transparent="1" />
+		<widget name="chartTitle" position="580,116" size="400,20" font="Regular;16" halign="center" transparent="1" />
 		<widget name="share1" position="580,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar1" position="586,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="1" position="580,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note1" position="580,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share2" position="620,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar2" position="626,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="2" position="620,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note2" position="620,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share3" position="660,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar3" position="666,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="3" position="660,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note3" position="660,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share4" position="700,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar4" position="706,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="4" position="700,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note4" position="700,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share5" position="740,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar5" position="746,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="5" position="740,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note5" position="740,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share6" position="780,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar6" position="786,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="6" position="780,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note6" position="780,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share7" position="820,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar7" position="826,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="7" position="820,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note7" position="820,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share8" position="860,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar8" position="866,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="8" position="860,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note8" position="860,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share9" position="900,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar9" position="906,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="9" position="900,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note9" position="900,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="share10" position="940,138" size="40,18" font="Regular;14" halign="center" foregroundColor="#00ffc200" />
 		<widget name="bar10" position="946,158" size="28,66" orientation="orBottomToTop" foregroundColor="#00ffc200" backgroundColor="#40404040" />
-		<eLabel text="10" position="940,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
+		<widget name="note10" position="940,226" size="40,22" font="Regular;17" halign="center" transparent="1" />
 		<widget name="tab" position="20,252" size="960,28" font="Regular;20" foregroundColor="#00ffc200" />
 		<widget name="poster" position="20,284" size="190,280" />
 		<widget name="description" position="224,284" size="756,280" font="Regular;22" />
 		<eLabel position="20,574" size="5,40" backgroundColor="#00c00000" />
-		<widget source="key_red" render="Label" position="32,574" size="200,40" font="Regular;20" valign="center" />
-		<eLabel position="260,574" size="5,40" backgroundColor="#0000a000" />
-		<widget source="key_green" render="Label" position="272,574" size="200,40" font="Regular;20" valign="center" />
-		<eLabel position="500,574" size="5,40" backgroundColor="#00c0a000" />
-		<widget source="key_yellow" render="Label" position="512,574" size="200,40" font="Regular;20" valign="center" />
-		<eLabel position="740,574" size="5,40" backgroundColor="#000040c0" />
-		<widget source="key_blue" render="Label" position="752,574" size="200,40" font="Regular;20" valign="center" />
+		<widget source="key_red" render="Label" position="32,574" size="170,40" font="Regular;20" valign="center" />
+		<eLabel position="212,574" size="5,40" backgroundColor="#0000a000" />
+		<widget source="key_green" render="Label" position="224,574" size="170,40" font="Regular;20" valign="center" />
+		<eLabel position="404,574" size="5,40" backgroundColor="#00c0a000" />
+		<widget source="key_yellow" render="Label" position="416,574" size="170,40" font="Regular;20" valign="center" />
+		<eLabel position="596,574" size="5,40" backgroundColor="#000040c0" />
+		<widget source="key_blue" render="Label" position="608,574" size="170,40" font="Regular;20" valign="center" />
+		<eLabel position="788,574" size="5,40" backgroundColor="#00909090" />
+		<widget source="key_menu" render="Label" position="800,574" size="170,40" font="Regular;20" valign="center" />
 	</screen>"""
 
-	lastUpdateCheck = 0
+	declinedVersion = ""  # Do restartu GUI nie pytamy drugi raz o tę samą wersję.
 
 	def __init__(self, session, name="", description="", reference=None, begin=0):
 		Screen.__init__(self, session)
-		self.setTitle("%s %s  (MENU: opcje i aktualizacja)" % (NAME, VERSION))
+		self.setTitle("%s %s" % (NAME, VERSION))
 		self.query = cleanTitle(name)
 		self.request = (name, description)
 		self.channel = ""
@@ -224,6 +228,9 @@ class FilmwebScreen(Screen):
 					self.position = index
 		self.browseTimer = eTimer()
 		self.browseTimer.callback.append(self.searchProgramme)
+		self.updateTimer = eTimer()
+		self.updateTimer.callback.append(self.announceUpdate)
+		self.release = None
 		self.tokens = {}
 		self.lastResult = None
 		self.picLoad = None
@@ -234,7 +241,9 @@ class FilmwebScreen(Screen):
 		self["subtitle"] = Label()
 		self["rate"] = Label()
 		self["votes"] = Label()
+		self["chartTitle"] = Label("Procent głosów na oceny od 1 do 10")
 		for note in range(1, 11):
+			self["note%d" % note] = Label(str(note))
 			self["bar%d" % note] = ProgressBar()
 			self["share%d" % note] = Label()
 		self["tab"] = Label()
@@ -244,6 +253,7 @@ class FilmwebScreen(Screen):
 		self["key_green"] = StaticText("Inne wyniki")
 		self["key_yellow"] = StaticText("Wpisz tytuł")
 		self["key_blue"] = StaticText("Opinie")
+		self["key_menu"] = StaticText("MENU: opcje")
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"], {
 			"cancel": self.close,
 			"ok": self.close,
@@ -264,17 +274,26 @@ class FilmwebScreen(Screen):
 
 	def firstLookup(self):
 		self["poster"].hide()
+		self.applySettings()
 		self.showProgramme()
 		if self.query:
 			self.search(self.showMovie, self.findMovie, *self.request)
 		else:
 			self["votes"].setText("Brak tytułu. Żółty przycisk pozwala go wpisać.")
-		if config.plugins.filmweb.checkUpdates.value and time() - FilmwebScreen.lastUpdateCheck > 24 * 3600:
-			FilmwebScreen.lastUpdateCheck = time()
-			self.run("update", self.announceUpdate, None, newerRelease)
+		if config.plugins.filmweb.checkUpdates.value:
+			self.run("update", self.updateFound, None, newerRelease)
+
+	def applySettings(self, *args):
+		names = ["chartTitle"] + ["%s%d" % (kind, note) for kind in ("note", "bar", "share") for note in range(1, 11)]
+		for name in names:
+			if config.plugins.filmweb.showChart.value:
+				self[name].show()
+			else:
+				self[name].hide()
 
 	def forget(self):
 		self.browseTimer.stop()
+		self.updateTimer.stop()
 		self.tokens = {}
 		self.picLoad = None
 
@@ -516,16 +535,26 @@ class FilmwebScreen(Screen):
 			choice[1]()
 
 	def openSetup(self):
-		self.session.open(Setup, "Filmweb", plugin="Extensions/Filmweb")
+		self.session.openWithCallback(self.applySettings, Setup, "Filmweb", plugin="Extensions/Filmweb")
 
-	def announceUpdate(self, release):
+	def updateFound(self, release):
 		if release:
-			self.setTitle("%s %s  (MENU: jest nowa wersja %s)" % (NAME, VERSION, release.version))
+			self.setTitle("%s %s  (jest nowa wersja %s)" % (NAME, VERSION, release.version))
+			if release.version != FilmwebScreen.declinedVersion:
+				self.release = release
+				self.announceUpdate()
+
+	def announceUpdate(self):
+		if self.execing:
+			self.offerUpdate(self.release)
+		else:  # Enigma2 pozwala otworzyć okno tylko z tego, które jest na wierzchu.
+			self.updateTimer.start(DIALOG_DELAY, True)
 
 	def showMessage(self, text, error=True):
 		self.session.open(MessageBox, text, MessageBox.TYPE_ERROR if error else MessageBox.TYPE_INFO, timeout=10)
 
 	def checkUpdate(self):
+		self.updateTimer.stop()
 		self.run("update", self.offerUpdate, self.showMessage, newerRelease)
 
 	def offerUpdate(self, release):
@@ -541,6 +570,8 @@ class FilmwebScreen(Screen):
 	def updateAccepted(self, answer):
 		if answer:
 			self.run("update", self.installUpdate, self.showMessage, downloadRelease, self.release)
+		else:
+			FilmwebScreen.declinedVersion = self.release.version
 
 	def installUpdate(self, release):
 		self.session.openWithCallback(self.updateInstalled, Console, title="Aktualizacja: %s" % NAME, cmdlist=["opkg install %s" % PACKAGE], closeOnSuccess=True)

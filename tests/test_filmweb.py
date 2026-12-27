@@ -6,6 +6,7 @@ Kształt odpowiedzi Filmwebu odpowiada zapisanym odpowiedziom z projektu b44x/fi
 import importlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -284,6 +285,7 @@ class Screen(dict):
 		self.session = session
 		self.onClose = []
 		self.onLayoutFinish = []
+		self.execing = True
 		self.shown = True  # Pole Enigmy2: bez niego Screen.hide() nie schowa okna.
 
 	def setTitle(self, title):
@@ -579,6 +581,46 @@ class PluginTest(unittest.TestCase):
 		with mock.patch.object(self.plugin, "installedVersion", return_value="9.0"):
 			screen.updateInstalled()
 		self.assertIn("Zrestartować", screen.session.openWithCallback.call_args[0][2])
+
+	def test_chart_setting(self):
+		names = ["chartTitle", "note1", "bar1", "share10"]
+		screen = self.window("Matrix")
+		self.assertTrue(all(screen[name].visible for name in names))
+		screen.openSetup()
+		self.plugin.config.plugins.filmweb.showChart.value = False
+		screen.session.openWithCallback.call_args[0][0]()
+		self.assertFalse(any(screen[name].visible for name in names))
+		screen = self.window("Matrix")
+		self.assertFalse(any(screen[name].visible for name in names))
+		self.assertEqual(screen["rate"].text, "7,6")
+
+	def test_update_popup(self):
+		self.plugin.config.plugins.filmweb.checkUpdates.value = True
+		with mock.patch.object(self.plugin, "newerRelease", return_value=None):
+			self.window("Matrix").session.openWithCallback.assert_not_called()
+		with mock.patch.object(self.plugin, "newerRelease", return_value=updater.Release("9.0", "", "", "Nowości")):
+			screen = self.window("Matrix")
+			self.assertIn("9.0", screen.session.openWithCallback.call_args[0][2])
+			screen.session.openWithCallback.reset_mock()
+			screen.execing = False  # Na wierzchu jest inne okno.
+			screen.firstLookup()
+			self.flush()
+			screen.updateTimer.fire()
+			screen.session.openWithCallback.assert_not_called()
+			screen.execing = True
+			screen.updateTimer.fire()
+			screen.session.openWithCallback.assert_called_once()
+			screen.updateAccepted(False)
+			screen = self.window("Matrix")
+			screen.session.openWithCallback.assert_not_called()
+			screen.checkUpdate()  # Ręcznie można wrócić do odrzuconej wersji.
+			self.flush()
+			screen.session.openWithCallback.assert_called_once()
+
+	def test_skin_matches_widgets(self):
+		screen = self.window("Matrix")
+		names = set(re.findall(r'(?:name|source)="(\w+)"', self.plugin.FilmwebScreen.skin)) - {"FilmwebScreen"}
+		self.assertEqual(names, set(screen) - {"actions", "epgActions"})
 
 	def test_update_error(self):
 		screen = self.window("Matrix")

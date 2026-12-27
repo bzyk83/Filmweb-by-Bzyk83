@@ -1,1 +1,3 @@
-- lepsze rozpoznawanie kolejnych części filmów, na przykład "Zasady walki 2 - Zdrada"
+- wykres ocen można wyłączyć w ustawieniach
+- wtyczka sama informuje o nowej wersji po otwarciu okna
+- przycisk MENU na dolnym pasku

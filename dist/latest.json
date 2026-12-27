@@ -1,6 +1,6 @@
 {
-  "version": "1.5.2",
-  "file": "enigma2-plugin-extensions-filmweb_1.5.2_all.ipk",
-  "sha256": "1e9f43853c5f81622e325ab7d87888fece9378de87f1593b5d737b6d5ae069b8",
-  "notes": "- lepsze rozpoznawanie kolejnych części filmów, na przykład \"Zasady walki 2 - Zdrada\""
+  "version": "1.6",
+  "file": "enigma2-plugin-extensions-filmweb_1.6_all.ipk",
+  "sha256": "f18562c1880c3eec34308f4c54b089f5c6d38d04d08b8a8a4863fa83018ef2b3",
+  "notes": "- wykres ocen można wyłączyć w ustawieniach\n- wtyczka sama informuje o nowej wersji po otwarciu okna\n- przycisk MENU na dolnym pasku"
 }
