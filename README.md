@@ -74,4 +74,4 @@ Potem zrestartuj GUI. O nowej wersji wtyczka powie sama po otwarciu jej okna. Mo
 
 ## Uwagi
 
-Filmweb nie udostępnia oficjalnego API. Wtyczka korzysta z adresów używanych przez jego stronę, więc po zmianach w serwisie może wymagać poprawki. Projekt nie jest powiązany z Filmwebem.
+ Projekt nie jest powiązany z Filmwebem.
