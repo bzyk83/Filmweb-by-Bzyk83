@@ -27,6 +27,10 @@ Najpopularniejsze opinie:
 
 ![Okno wtyczki z opiniami](screenshots/opinie.jpg)
 
+Opinie przy wyłączonym wykresie:
+
+![Okno wtyczki z opiniami bez wykresu](screenshots/opinie-bez-wykresu.jpg)
+
 Lista audycji kanału z EPG:
 
 ![Lista audycji kanału](screenshots/epg.jpg)
