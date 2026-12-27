@@ -30,6 +30,10 @@ Opinie przy wyłączonym wykresie:
 
 ![Okno wtyczki z opiniami bez wykresu](screenshots/opinie-bez-wykresu.jpg)
 
+Inne wyniki dla filmu (zielony przycisk):
+
+![Lista innych wyników dla tytułu](screenshots/inne-wyniki.jpg)
+
 Lista audycji kanału z EPG:
 
 ![Lista audycji kanału](screenshots/epg.jpg)
