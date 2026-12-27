@@ -16,8 +16,8 @@ from unittest import mock
 from urllib.parse import unquote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
-from Filmweb import filmweb, updater  # noqa: E402
-from Filmweb.filmweb import FilmwebClient, FilmwebError, cleanTitle, formatCount, parseOpinions  # noqa: E402
+from Filmweb import disk, filmweb, updater  # noqa: E402
+from Filmweb.filmweb import FilmwebClient, FilmwebError, cleanTitle, fileTitles, formatCount, parseOpinions  # noqa: E402
 
 INFO = {
 	628: {"id": 628, "title": "Matrix", "originalTitle": "The Matrix", "year": 1999, "type": "film", "posterPath": "/06/28/628/7685907_1.$.jpg"},
@@ -102,6 +102,39 @@ class TitleTest(unittest.TestCase):
 	def test_count(self):
 		self.assertEqual([formatCount(n) for n in (1, 3, 12, 25, 872129, 1250000)],
 			["1 ocena", "3 oceny", "12 ocen", "25 ocen", "872 tys. ocen", "1,2 mln ocen"])
+
+
+	def test_file(self):
+		for name, expected in {
+			"Matrix.1999.1080p.BluRay.x264-GRUPA.mkv": [("Matrix 1999", ""), ("Matrix", "1999")],
+			"Znachor (1981) [1080p] Lektor PL.avi": [("Znachor", "1981")],
+			"[2023] Znachor.mp4": [("Znachor", "2023")],
+			"1917.mkv": [("1917", "")],
+			"1917 (2019).mkv": [("1917", "2019")],
+			"Epoka_lodowcowa_2_DVDRip.XviD.avi": [("Epoka lodowcowa 2", "")],
+			"Gra.o.tron.S01E02.1080p.WEB.mkv": [("Gra o tron S01E02", "")],
+			"20261227 1205 - TV PULS HD - Zakonnica w przebraniu.ts": [("Zakonnica w przebraniu", "")],
+			"Mr. Nobody.mkv": [("Mr. Nobody", "")],
+			"(1981).mkv": [("(1981)", "")],
+			"1080p.mkv": [("1080p", "")],
+			"Matrix": [("Matrix", "")],
+		}.items():
+			self.assertEqual(fileTitles(name), expected)
+
+
+class DiskTest(unittest.TestCase):
+	def test_list(self):
+		with tempfile.TemporaryDirectory() as root:
+			for path in ("Seriale", ".Trash", "Płyta (1999)/VIDEO_TS"):
+				os.makedirs(os.path.join(root, path))
+			for name, text in {"b.mkv": "", "opis.txt": "", ".x.mkv": "", "1.ts": "", "1.ts.meta": "1:0:1:\nAlfa\nopis\n", "2.TS": ""}.items():
+				with open(os.path.join(root, name), "w") as target:
+					target.write(text)
+			self.assertEqual([(entry.name, entry.folder) for entry in disk.listMovies(root)],
+				[("Seriale", True), ("2.TS", False), ("Alfa", False), ("b.mkv", False), ("Płyta (1999)", False)])
+		self.assertRaises(OSError, disk.listMovies, root)
+		self.assertTrue(disk.isInside("/media/hdd/movie/x", "/media/hdd/movie/"))
+		self.assertFalse(disk.isInside("/media/hdd/movie2", "/media/hdd/movie/"))
 
 
 class FindTest(unittest.TestCase):
@@ -358,10 +391,27 @@ class Value:
 
 
 class Descriptor:
-	WHERE_EXTENSIONSMENU, WHERE_PLUGINMENU, WHERE_SESSIONSTART, WHERE_EVENTINFO = 1, 3, 8, 12
+	WHERE_EXTENSIONSMENU, WHERE_PLUGINMENU, WHERE_MOVIELIST, WHERE_SESSIONSTART, WHERE_EVENTINFO = 1, 3, 4, 8, 12
 
 	def __init__(self, **kwargs):
 		self.__dict__.update(kwargs)
+
+
+class Reference:
+	def __init__(self, kind, flags, path):
+		self.path = path
+
+	def getPath(self):
+		return self.path
+
+
+class Setup(Screen):
+	def __init__(self, session, setup, plugin=None):
+		Screen.__init__(self, session)
+		self["config"] = mock.Mock()
+
+	def keySelect(self):
+		self.selected = True
 
 
 def loadPlugin():
@@ -376,17 +426,19 @@ def loadPlugin():
 		return deferred
 
 	modules = {
-		"enigma": stub("enigma", eTimer=Timer, ePoint=Point, ePicLoad=PicLoad, eEPGCache=mock.Mock()),
+		"enigma": stub("enigma", eTimer=Timer, ePoint=Point, eServiceCenter=mock.Mock(), eServiceReference=Reference, ePicLoad=PicLoad, eEPGCache=mock.Mock()),
 		"twisted.internet.threads": stub("threads", deferToThread=deferToThread),
 		"Components": stub("Components"),
 		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
-		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, ConfigSelection=lambda default, choices: Value(default), config=config),
+		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, ConfigDirectory=Value, ConfigSelection=lambda default, choices: Value(default), config=config),
 		"Components.Label": stub("l", Label=Widget),
 		"Components.Pixmap": stub("px", Pixmap=Widget),
 		"Components.ProgressBar": stub("pb", ProgressBar=Widget),
 		"Components.ScrollLabel": stub("s", ScrollLabel=Widget),
 		"Components.Sources": stub("cs"),
 		"Components.Sources.StaticText": stub("st", StaticText=Widget),
+		"Components.UsageConfig": stub("uc", defaultMoviePath=lambda: "/media/hdd/movie/"),
+		"Screens.LocationBox": stub("lb", LocationBox="LocationBox"),
 		"Plugins": stub("P"),
 		"Plugins.Plugin": stub("PP", PluginDescriptor=Descriptor),
 		"ServiceReference": stub("sr", ServiceReference=lambda reference: mock.Mock(getServiceName=lambda: "Polsat")),
@@ -396,7 +448,7 @@ def loadPlugin():
 		"Screens.EventView": stub("ev", EventViewBase=type("EventViewBase", (EventViewBase,), {})),
 		"Screens.MessageBox": stub("mb", MessageBox=mock.Mock(TYPE_YESNO=0, TYPE_INFO=1, TYPE_ERROR=3)),
 		"Screens.Screen": stub("sc", Screen=Screen),
-		"Screens.Setup": stub("se", Setup="Setup"),
+		"Screens.Setup": stub("se", Setup=Setup),
 		"Screens.Standby": stub("sb", QUIT_RESTART=3, TryQuitMainloop="TryQuitMainloop"),
 		"Screens.VirtualKeyBoard": stub("vk", VirtualKeyBoard="VirtualKeyBoard"),
 	}
@@ -464,8 +516,8 @@ class PluginTest(unittest.TestCase):
 		self.flush()
 		self.assertNotIn("Filmweb", self.view["epg_description"].text)
 
-	def window(self, *args):
-		screen = self.plugin.FilmwebScreen(mock.Mock(), *args)
+	def window(self, *args, **kwargs):
+		screen = self.plugin.FilmwebScreen(mock.Mock(), *args, **kwargs)
 		screen.createGUIScreen()
 		self.flush()
 		return screen
@@ -665,6 +717,77 @@ class PluginTest(unittest.TestCase):
 			screen.firstLookup()  # Automatyczne sprawdzanie nie pokazuje błędów.
 			self.flush()
 			screen.session.open.assert_not_called()
+
+	def test_disk(self):
+		screen = self.window("Znachor", "Polska 1981")
+		with tempfile.TemporaryDirectory() as root:
+			os.makedirs(os.path.join(root, "Filmy"))
+			for name in ("Filmy/Matrix.1999.1080p.mkv", "Filmy/Nieznany.avi", "nagranie.ts"):
+				open(os.path.join(root, name), "w").close()
+			self.plugin.config.plugins.filmweb.movieFolder.value = root + "/"
+			opened = screen.session.openWithCallback
+
+			def names():
+				return [name for name, _entry in opened.call_args[1]["list"]]
+
+			def choose(index):
+				screen.diskChosen(opened.call_args[1]["list"][index])
+				self.flush()
+			screen.openDisk()
+			self.flush()
+			self.assertEqual(names(), ["[Filmy]", "nagranie.ts"])
+			choose(0)
+			self.assertEqual(names(), ["[..]", "Matrix.1999.1080p.mkv", "Nieznany.avi"])
+			choose(1)
+			self.assertEqual(screen["title"].text, "Matrix (1999)")
+			self.assertEqual(screen["event"].text, "Dysk: Matrix.1999.1080p.mkv")
+			screen.openDisk()  # Wraca do ostatniego folderu i filmu.
+			self.flush()
+			self.assertEqual(opened.call_args[1]["selection"], 1)
+			choose(2)
+			self.assertIn("Nie znaleziono", screen["votes"].text)
+			self.assertEqual(screen.query, "Nieznany")
+			choose(0)
+			self.assertEqual((names()[0], opened.call_args[1]["selection"]), ("[Filmy]", 0))
+			info = self.plugin.eServiceCenter.getInstance().info.return_value
+			info.getName.return_value = "Znachor"
+			info.getEvent.return_value = Event("Znachor", "Polska 1981")
+			choose(1)
+			self.assertEqual(screen["title"].text, "Znachor (1981)")
+			screen.openFolder(root + "/brak")
+			self.flush()
+			self.assertIn("Nie można odczytać", screen.session.open.call_args[0][1])
+			opened.reset_mock()
+			screen.openDisk()
+			screen.execing = False
+			self.flush()
+			opened.assert_not_called()
+			screen.execing = True
+		screen.openDisk()  # Folderu już nie ma, więc trzeba wybrać inny.
+		self.assertEqual(opened.call_args[0][1], "LocationBox")
+
+	def test_folder_setting(self):
+		setup = self.plugin.FilmwebSetup(mock.Mock())
+		setup.getCurrentItem = lambda: None
+		setup.keySelect()
+		self.assertTrue(setup.selected)
+		folder = self.plugin.config.plugins.filmweb.movieFolder
+		setup.getCurrentItem = lambda: folder
+		setup.keySelect()
+		callback = setup.session.openWithCallback.call_args[0][0]
+		callback(None)
+		self.assertEqual(folder.value, "/media/hdd/movie/")
+		callback("/media/usb/filmy/")
+		self.assertEqual(folder.value, "/media/usb/filmy/")
+
+	def test_movie_list(self):
+		session = mock.Mock()
+		self.plugin.movieList(session, Reference(4097, 0, "/media/hdd/Matrix.1999.mkv"))
+		screen = self.window(**session.open.call_args[1])
+		self.assertEqual(screen["title"].text, "Matrix (1999)")
+		self.assertEqual(screen["event"].text, "Dysk: Matrix.1999.mkv")
+		wheres = [plugin.where for plugin in self.plugin.Plugins()]
+		self.assertIn(Descriptor.WHERE_MOVIELIST, wheres)
 
 	def test_window_without_result_or_network(self):
 		self.assertIn("Nie znaleziono", self.window("Nie ma takiego filmu")["votes"].text)

@@ -1,6 +1,6 @@
 {
-  "version": "1.6.3",
-  "file": "enigma2-plugin-extensions-filmweb_1.6.3_all.ipk",
-  "sha256": "b44bdc87b000f5f413af324ca7c736f5e28292d6ff13289c64bd07de1c099110",
-  "notes": "- wybór koloru oceny w opisie audycji (MENU > Ustawienia)"
+  "version": "1.7",
+  "file": "enigma2-plugin-extensions-filmweb_1.7_all.ipk",
+  "sha256": "f5e90ec96efc42ab3460b986c5776313b3c3d99efb5ae1f49cbcbd7f446cb60f",
+  "notes": "- oceny filmów z dysku: MENU > Filmy na dysku\n- wybór folderu z filmami w ustawieniach\n- ocena także z menu listy filmów OpenATV"
 }

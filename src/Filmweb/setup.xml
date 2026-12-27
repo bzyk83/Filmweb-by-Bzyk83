@@ -4,6 +4,7 @@
 		<item level="0" text="Kolor oceny w opisie audycji" description="Kolor linijki z oceną dopisanej do opisu audycji. Działa w OpenATV 7.6 i nowszych.">config.plugins.filmweb.summaryColor</item>
 		<item level="0" text="Ocena krytyków" description="Pokazuje także średnią ocenę krytyków.">config.plugins.filmweb.showCritics</item>
 		<item level="0" text="Wykres ocen" description="Pokazuje w oknie wtyczki wykres z procentem głosów na oceny od 1 do 10.">config.plugins.filmweb.showChart</item>
+		<item level="0" text="Folder z filmami" description="Folder otwierany w menu wtyczki pozycją „Filmy na dysku”. Naciśnij OK, żeby wybrać inny.">config.plugins.filmweb.movieFolder</item>
 		<item level="0" text="Informuj o aktualizacji" description="Po otwarciu okna wtyczki sprawdza na GitHubie, czy jest nowa wersja, i pyta, czy ją zainstalować.">config.plugins.filmweb.checkUpdates</item>
 	</setup>
 </setupxml>

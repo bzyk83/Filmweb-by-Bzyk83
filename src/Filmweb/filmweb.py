@@ -51,7 +51,7 @@ _EPISODE = re.compile(
 	r"[\s,.:;\-–]*\b(?:"
 	r"s\d{1,2}\s*[.,]?\s*e\d{1,3}"
 	r"|(?:sezon|seria|season)\s+(?:\d+|[ivx]+)\b.*"
-	r"|(?:odc|ep)\.\s*\d+.*"
+	r"|(?:odc|ep)(?:\.\s*|\s+)\d+.*"
 	r"|(?:odcinek|episode)\s+\d+.*"
 	r").*$", re.IGNORECASE)
 _PREFIX = re.compile(r"^(?:film|serial|kino|premiera|hit na sobotę|megahit)\s*:\s*", re.IGNORECASE)
@@ -79,6 +79,51 @@ def cleanTitle(name):
 
 def findYears(text):
 	return {int(year) for year in _YEAR.findall(text or "")}
+
+
+_VIDEO = re.compile(r"\.(?:mkv|mp4|m4v|avi|ts|m2ts|mts|mpe?g|mov|wmv|divx|flv|webm|vob|iso|img|ogm|asf|3gp|stream)$", re.IGNORECASE)
+_RECORDING = re.compile(r"^\d{8} \d{4} - .+? - ")  # "20261227 1205 - TV PULS HD - Tytuł.ts"
+_RELEASE = re.compile(
+	r"(?<!\w)(?:\d{3,4}[pi]|4k|uhd|blu-?ray|b[dr]-?rip|bdremux|remux|web-?(?:dl|rip)|hd-?(?:tv|rip)|dvd(?:-?(?:rip|scr|[59]))?"
+	r"|[xh] ?26[45]|hevc|avc|xvid|divx|10bit|hdr(?:10)?|aac|ac3|e?ac-?3|dts|dubbing|lektor|napisy|pldub|plsub(?:bed)?"
+	r"|(?-i:PL|WEB|MULTI|EXTENDED|UNRATED|UNCUT|REMASTERED|PROPER|REPACK|LIMITED))(?!\w).*$", re.IGNORECASE)
+
+
+def isVideoFile(name):
+	return bool(_VIDEO.search(name or ""))
+
+
+def fileTitles(filename):
+	"""Możliwe tytuły z nazwy pliku: lista par (tytuł, rok), od najbardziej dosłownego.
+
+	"Matrix.1999.1080p.BluRay.x264-GRUPA.mkv" daje [("Matrix 1999", ""), ("Matrix", "1999")], bo liczba
+	na końcu może też należeć do tytułu ("Wonder Woman 1984", "Blade Runner 2049").
+	"""
+	name = _RECORDING.sub("", _VIDEO.sub("", filename or ""))
+	name = name.replace("_", " ")
+	if " " not in name.strip():
+		name = name.replace(".", " ")
+	name = re.sub(r"[\[{(]\s*(\d{4})\s*[\]})]", r"(\1)", name)
+	name = re.sub(r"[\[{][^\]}]*[\]}]", " ", name)
+	name = " ".join(name.split())
+	release = _RELEASE.search(name)
+	if release and release.start():
+		name = name[:release.start()]
+	name = name.lstrip(" -–,;.").rstrip(" -–,;(.") or filename or ""
+	leading = re.match(r"\((\d{4})\)[ -]*(?=\w)", name)
+	if leading:
+		return [(name[leading.end():], leading.group(1))]
+	years = [match for match in _YEAR.finditer(name) if match.start()]  # Rok na początku to raczej tytuł ("1917").
+	if not years:
+		return [(name, "")]
+	year = years[-1]
+	title = name[:year.start()].rstrip(" -–,;(.")
+	if not title:
+		return [(name, "")]
+	titles = [(title, year.group())]
+	if name[year.start() - 1] != "(":
+		titles.insert(0, (name[:year.end()], ""))
+	return titles
 
 
 def looksLikeSeries(name, description=""):

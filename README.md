@@ -4,13 +4,14 @@ Wtyczka Enigma2 dla OpenATV, która pokazuje oceny filmów i seriali z [filmweb.
 
 - dopisuje ocenę do opisu audycji (przycisk INFO/EPG),
 - ma własne okno z oceną, okładką, wykresem rozkładu głosów, opisem i najpopularniejszymi opiniami,
-- pozwala wybrać inny wynik albo wpisać tytuł ręcznie.
+- pozwala wybrać inny wynik albo wpisać tytuł ręcznie,
+- pokazuje oceny nagrań i filmów z dysku dekodera.
 
 Wymaga OpenATV 7.0 lub nowszego.
 
-## Najnowsza wersja: 1.6.3
+## Najnowsza wersja: 1.7
 
-[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.6.3_all.ipk)
+[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.7_all.ipk)
 
 ## Zrzuty ekranu
 
@@ -70,7 +71,13 @@ Potem zrestartuj GUI. O nowej wersji wtyczka powie sama po otwarciu jej okna. Mo
 | lewo, prawo | poprzednia i następna audycja na kanale |
 | EPG | lista audycji kanału |
 | góra, dół | przewijanie |
-| MENU | program kanału, ustawienia (między innymi wykres i kolor oceny w opisie audycji) i aktualizacja |
+| MENU | program kanału, filmy na dysku, ustawienia (między innymi folder z filmami, wykres i kolor oceny w opisie audycji) i aktualizacja |
+
+## Filmy na dysku
+
+Wybierz **MENU > Filmy na dysku**, a potem film z listy. Folder ustawisz w **MENU > Ustawienia > Folder z filmami**. Ocenę otworzysz też z menu listy filmów OpenATV, pozycją „Ocena filmu z Filmwebu”.
+
+Tytuł i rok wtyczka odczytuje z danych nagrania albo z nazwy pliku. Najpewniej rozpoznaje nazwy z rokiem, na przykład `Matrix (1999).mkv`.
 
 ## Uwagi
 

@@ -1,21 +1,23 @@
 # -*- coding: utf-8 -*-
-from os.path import dirname, join
+from os.path import basename, dirname, isdir, join, normpath
 from time import localtime, strftime, time
 
-from enigma import eEPGCache, ePicLoad, ePoint, eTimer
+from enigma import eEPGCache, ePicLoad, ePoint, eServiceCenter, eServiceReference, eTimer
 from twisted.internet.threads import deferToThread
 
 from Components.ActionMap import ActionMap
-from Components.config import ConfigSelection, ConfigSubsection, ConfigYesNo, config
+from Components.config import ConfigDirectory, ConfigSelection, ConfigSubsection, ConfigYesNo, config
 from Components.Label import Label
 from Components.Pixmap import Pixmap
 from Components.ProgressBar import ProgressBar
 from Components.ScrollLabel import ScrollLabel
 from Components.Sources.StaticText import StaticText
+from Components.UsageConfig import defaultMoviePath
 from Plugins.Plugin import PluginDescriptor
 from Screens.ChoiceBox import ChoiceBox
 from Screens.Console import Console
 from Screens.EventView import EventViewBase
+from Screens.LocationBox import LocationBox
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
 from Screens.Setup import Setup
@@ -23,7 +25,8 @@ from Screens.Standby import QUIT_RESTART, TryQuitMainloop
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 from ServiceReference import ServiceReference
 
-from .filmweb import FilmwebClient, FilmwebError, cleanTitle, downloadPoster, formatCount, formatRate, formatShare
+from .disk import isInside, listMovies
+from .filmweb import FilmwebClient, FilmwebError, cleanTitle, downloadPoster, fileTitles, formatCount, formatRate, formatShare, isVideoFile
 from .updater import PACKAGE, UpdateError, downloadRelease, installedVersion, newerRelease
 from .version import VERSION
 
@@ -42,6 +45,7 @@ config.plugins.filmweb.summaryColor = ConfigSelection(default="00FFC200", choice
 ])
 config.plugins.filmweb.showCritics = ConfigYesNo(default=True)
 config.plugins.filmweb.showChart = ConfigYesNo(default=True)
+config.plugins.filmweb.movieFolder = ConfigDirectory(default=defaultMoviePath() or "/media/hdd/movie/")
 config.plugins.filmweb.checkUpdates = ConfigYesNo(default=True)
 
 LOOKUP_DELAY = 600  # ms; przy szybkim przeglądaniu EPG nie pytamy o każdą audycję.
@@ -49,6 +53,7 @@ DIALOG_DELAY = 1000  # ms; tyle czekamy z pytaniem o aktualizację, gdy otwarte 
 BROWSE_DELAY = 400  # ms; to samo przy przechodzeniu między audycjami w oknie wtyczki.
 EPG_RANGE = 48 * 60  # min
 WEEKDAYS = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "nd.")
+SYSTEM_FOLDERS = ["/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/run", "/sbin", "/sys", "/tmp", "/usr", "/var"]
 MAX_CAST = 20
 POSTER_FILE = "/tmp/filmweb-poster.jpg"
 MIN_DURATION = 10 * 60  # s; przy krótszych audycjach nie dopisujemy oceny do opisu.
@@ -180,6 +185,58 @@ def formatOpinions(opinions):
 	return "\n\n".join(texts) or "Nikt jeszcze nie napisał opinii."
 
 
+class DiskError(Exception):
+	pass
+
+
+def isRecording(reference):
+	return bool(reference and reference.getPath() and "://" not in reference.getPath())
+
+
+def fileRequests(path):
+	return fileTitles(basename(path.rstrip("/")))
+
+
+def diskRequests(reference):
+	"""Kolejne próby wyszukania filmu z dysku: lista par (tytuł, opis)."""
+	path = reference.getPath()
+	if path.lower().endswith(".ts"):  # Nagranie ma tytuł i opis z EPG.
+		info = eServiceCenter.getInstance().info(reference)
+		name = info and info.getName(reference)
+		if name and not isVideoFile(name):
+			event = info.getEvent(reference)
+			return [(name, eventDescription(event) if event else "")]
+	return fileRequests(path)
+
+
+def readFolder(folder):
+	try:
+		return folder, listMovies(folder)
+	except OSError as err:
+		raise DiskError("Nie można odczytać folderu %s (%s)." % (folder, err.strerror))
+
+
+def chooseFolder(session, callback):
+	folder = config.plugins.filmweb.movieFolder.value
+	session.openWithCallback(callback, LocationBox, text="Wybierz folder z filmami", currDir=folder if isdir(folder) else None, windowTitle="Folder z filmami", inhibitDirs=SYSTEM_FOLDERS)
+
+
+class FilmwebSetup(Setup):
+	def __init__(self, session):
+		Setup.__init__(self, session, "Filmweb", plugin="Extensions/Filmweb")
+
+	def keySelect(self):
+		if self.getCurrentItem() is config.plugins.filmweb.movieFolder:
+			chooseFolder(self.session, self.folderChosen)
+		else:
+			Setup.keySelect(self)
+
+	def folderChosen(self, folder):
+		if folder:
+			config.plugins.filmweb.movieFolder.value = folder
+			self["config"].invalidateCurrent()
+
+
 class FilmwebScreen(Screen):
 	skin = """
 	<screen name="FilmwebScreen" position="center,center" size="1000,626" resolution="1280,720">
@@ -235,13 +292,15 @@ class FilmwebScreen(Screen):
 		<widget source="key_menu" render="Label" position="800,574" size="170,40" font="Regular;20" valign="center" />
 	</screen>"""
 
+	folder = ""  # Ostatnio przeglądany folder z filmami.
 	declinedVersion = ""  # Do restartu GUI nie pytamy drugi raz o tę samą wersję.
 
-	def __init__(self, session, name="", description="", reference=None, begin=0):
+	def __init__(self, session, name="", description="", reference=None, begin=0, requests=None, source=""):
 		Screen.__init__(self, session)
 		self.setTitle("%s %s" % (NAME, VERSION))
-		self.query = cleanTitle(name)
-		self.request = (name, description)
+		self.requests = requests or [(name, description)]
+		self.query = cleanTitle(self.requests[-1][0])
+		self.source = source
 		self.channel = ""
 		self.programmes = []
 		self.position = 0
@@ -303,8 +362,10 @@ class FilmwebScreen(Screen):
 		self.positions = {name: self[name].instance.position() for name in ("tab", "poster")}
 		self.applySettings()
 		self.showProgramme()
+		if self.source:
+			self["event"].setText("Dysk: %s" % basename(self.source.rstrip("/")))
 		if self.query:
-			self.search(self.showMovie, self.findMovie, *self.request)
+			self.search(self.showMovie, self.findFirst, self.requests)
 		else:
 			self["votes"].setText("Brak tytułu. Żółty przycisk pozwala go wpisać.")
 		if config.plugins.filmweb.checkUpdates.value:
@@ -356,7 +417,7 @@ class FilmwebScreen(Screen):
 		def failed(failure):
 			print("[Filmweb] %s" % failure.getErrorMessage())
 			if onError and self.tokens.get(channel) is token:
-				known = failure.check(FilmwebError, UpdateError)
+				known = failure.check(FilmwebError, UpdateError, DiskError)
 				onError(failure.getErrorMessage() if known else "Wystąpił błąd wtyczki.")
 
 		deferToThread(function, *args).addCallback(done).addErrback(failed)
@@ -397,6 +458,63 @@ class FilmwebScreen(Screen):
 		if choice:
 			self.selectProgramme(choice[1])
 
+	# Filmy na dysku
+
+	def openDisk(self):
+		root = config.plugins.filmweb.movieFolder.value
+		if not isdir(root):
+			chooseFolder(self.session, self.rootChosen)
+			return
+		folder = FilmwebScreen.folder
+		self.openFolder(folder if folder and isInside(folder, root) and isdir(folder) else root)
+
+	def rootChosen(self, folder):
+		if folder:
+			config.plugins.filmweb.movieFolder.value = folder
+			config.plugins.filmweb.movieFolder.save()
+			self.openFolder(folder)
+
+	def openFolder(self, folder):
+		# W tle, bo uśpiony dysk albo folder sieciowy może odpowiadać kilka sekund.
+		self.run("disk", self.showFolder, self.showMessage, readFolder, normpath(folder))
+
+	def showFolder(self, result):
+		if not self.execing:  # W międzyczasie otwarto inne okno.
+			return
+		folder, entries = result
+		previous = FilmwebScreen.folder
+		FilmwebScreen.folder = folder
+		choices = [("[%s]" % entry.name if entry.folder else entry.name, entry) for entry in entries]
+		selection = 0
+		if folder != normpath(config.plugins.filmweb.movieFolder.value):
+			choices.insert(0, ("[..]", None))
+		for index, (_name, entry) in enumerate(choices):
+			if entry and entry.path in (previous, self.source):
+				selection = index  # Po powrocie zaznaczony jest folder, z którego się wyszło, albo ostatni film.
+		if choices:
+			self.session.openWithCallback(self.diskChosen, ChoiceBox, title="Filmy: %s" % (basename(folder) or folder), list=choices, selection=selection)
+		else:
+			self.showMessage("W folderze %s nie ma filmów. Inny folder można wybrać w ustawieniach wtyczki." % folder, error=False)
+
+	def diskChosen(self, choice):
+		if not choice:
+			return
+		entry = choice[1]
+		if entry is None:
+			self.openFolder(dirname(FilmwebScreen.folder))
+		elif entry.folder:
+			self.openFolder(entry.path)
+		else:
+			self.selectFile(entry.path)
+
+	def selectFile(self, path):
+		requests = diskRequests(eServiceReference(1, 0, path))
+		self.source = path
+		self.query = cleanTitle(requests[-1][0])
+		self["event"].setText("Dysk: %s" % basename(path))
+		self.clearMovie("")
+		self.search(self.showMovie, self.findFirst, requests)
+
 	# Film
 
 	def search(self, callback, function, *args):
@@ -408,6 +526,14 @@ class FilmwebScreen(Screen):
 	def findMovie(name, description, minutes=0):
 		movie = client.find(name, description, minutes)
 		return movie and (movie, client.details(movie.id))
+
+	@staticmethod
+	def findFirst(requests):
+		for request in requests:
+			result = FilmwebScreen.findMovie(*request)
+			if result:
+				return result
+		return None
 
 	@staticmethod
 	def loadMovie(movieId):
@@ -573,7 +699,7 @@ class FilmwebScreen(Screen):
 	# Menu i aktualizacja
 
 	def openMenu(self):
-		choices = [("Ustawienia", self.openSetup), ("Sprawdź aktualizację", self.checkUpdate)]
+		choices = [("Filmy na dysku", self.openDisk), ("Ustawienia", self.openSetup), ("Sprawdź aktualizację", self.checkUpdate)]
 		if self.programmes:
 			choices.insert(0, ("Program kanału", self.chooseProgramme))
 		self.session.openWithCallback(self.menuChosen, ChoiceBox, title="%s %s" % (NAME, VERSION), list=choices)
@@ -583,7 +709,7 @@ class FilmwebScreen(Screen):
 			choice[1]()
 
 	def openSetup(self):
-		self.session.openWithCallback(self.applySettings, Setup, "Filmweb", plugin="Extensions/Filmweb")
+		self.session.openWithCallback(self.applySettings, FilmwebSetup)
 
 	def updateFound(self, release):
 		if release:
@@ -651,10 +777,6 @@ def currentProgramme(session):
 	return (info.getName() or "", "", 0) if isRecording(reference) else ("", "", 0)
 
 
-def isRecording(reference):
-	return bool(reference and reference.getPath() and "://" not in reference.getPath())
-
-
 def main(session, service=None, event=None, eventName="", **kwargs):
 	if event:
 		name, description, begin = eventName or event.getEventName(), eventDescription(event), event.getBeginTime()
@@ -663,8 +785,16 @@ def main(session, service=None, event=None, eventName="", **kwargs):
 		name, description, begin = currentProgramme(session)
 		reference = session.nav.getCurrentlyPlayingServiceReference()
 	if isRecording(reference):
+		if isVideoFile(name):  # Zamiast tytułu jest tylko nazwa pliku.
+			session.open(FilmwebScreen, requests=fileRequests(reference.getPath()), source=reference.getPath())
+			return
 		reference = None  # Nagranie nie ma kolejnych audycji.
 	session.open(FilmwebScreen, name, description, reference, begin)
+
+
+def movieList(session, service, **kwargs):
+	"""Pozycja w menu listy filmów OpenATV."""
+	session.open(FilmwebScreen, requests=diskRequests(service), source=service.getPath())
 
 
 def sessionStart(session=None, **kwargs):
@@ -682,4 +812,5 @@ def Plugins(**kwargs):
 			needsRestart=False,
 			fnc=main,
 		),
+		PluginDescriptor(name=NAME, description="Ocena filmu z Filmwebu", where=PluginDescriptor.WHERE_MOVIELIST, needsRestart=False, fnc=movieList),
 	]

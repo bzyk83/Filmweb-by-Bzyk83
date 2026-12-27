@@ -1,1 +1,3 @@
-- wybór koloru oceny w opisie audycji (MENU > Ustawienia)
+- oceny filmów z dysku: MENU > Filmy na dysku
+- wybór folderu z filmami w ustawieniach
+- ocena także z menu listy filmów OpenATV
