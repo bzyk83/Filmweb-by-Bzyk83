@@ -58,7 +58,10 @@ _PREFIX = re.compile(r"^(?:film|serial|kino|premiera|hit na sobotę|megahit)\s*:
 _SUFFIX = re.compile(r"\s*[-–,]\s*(?:film|serial|komedia|dramat|thriller|horror|western)(?:\s+\w+){0,3}$", re.IGNORECASE)
 _TAGS = re.compile(r"\s+(?:HD|UHD|4K|AD|JM|N)$")
 _CONTROL = {0x86: None, 0x87: None, 0xE086: None, 0xE087: None}  # Znaczniki wyróżnienia z DVB.
-_NUMBER = re.compile(r"\b(?:\d+|[ivx]+)\b")
+_NUMBER = re.compile(r"\b\d+\b")
+_PART = re.compile(r"\w \d{1,2}$")
+_ROMAN = {roman: str(number) for number, roman in enumerate(
+	"ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split(), 2)}
 _YEAR = re.compile(r"(?<!\d)(19[0-9]{2}|20[0-4][0-9])(?!\d)")
 _SERIES = re.compile(r"\b(?:serial|sezon|odcinek|odc\.|s\d{1,2}\s*e\d{1,3})", re.IGNORECASE)
 
@@ -83,10 +86,14 @@ def looksLikeSeries(name, description=""):
 
 
 def normalize(text):
+	"""Tytuł do porównań: bez wielkości liter, znaków i polskich liter, z cyframi zamiast rzymskich."""
 	text = (text or "").lower().replace("ł", "l").replace("&", " and ")
 	text = unicodedata.normalize("NFKD", text)
 	text = "".join(char for char in text if not unicodedata.combining(char))
-	return " ".join(re.sub(r"[^\w]+", " ", text).split())
+	words = [_ROMAN.get(word, word) for word in re.sub(r"[^\w]+", " ", text).split()]
+	if len(words) > 1 and words[-1] == "i":  # W środku tytułu "i" to spójnik.
+		words[-1] = "1"
+	return " ".join(words)
 
 
 def similarity(first, second):
@@ -98,6 +105,8 @@ def similarity(first, second):
 	ratio = SequenceMatcher(None, first, second).ratio() * 0.95
 	if _NUMBER.findall(first) != _NUMBER.findall(second):
 		ratio -= 0.4  # "Rocky II" i "Rocky III" to różne filmy.
+	elif _PART.search(first) and second.startswith(first + " "):
+		ratio = max(ratio, 0.9)  # EPG często pomija podtytuł kolejnej części.
 	return max(ratio, 0.0)
 
 
@@ -307,7 +316,17 @@ class FilmwebClient:
 		title = cleanTitle(name)
 		if len(title) < 2:
 			return None
-		hits = [(similarity(title, hit.get("matchedTitle")), index, hit) for index, hit in enumerate(self.search(title))]
+		best = self._best(title, title, name, description, minutes)
+		if not best:
+			# Numer części potrafi zepsuć wyszukiwanie: na "Zasady walki 3 - Kara" Filmweb zwraca same obce tytuły z trójką.
+			words = normalize(title).split()
+			query = " ".join(word for word in words if not word.isdigit())
+			if query and len(query.split()) < len(words):
+				best = self._best(query, title, name, description, minutes)
+		return self.movie(best["id"]) if best else None
+
+	def _best(self, query, title, name, description, minutes):
+		hits = [(similarity(title, hit.get("matchedTitle")), index, hit) for index, hit in enumerate(self.search(query))]
 		hits.sort(key=lambda item: (-item[0], item[1]))
 		years = findYears(name) | findYears(description)
 		series = looksLikeSeries(name, description)
@@ -321,7 +340,7 @@ class FilmwebClient:
 			# Przy remisie wygrywa kolejność Filmwebu, czyli popularność.
 			if score > bestScore and (info.get("type") == "serial" or self._fitsSlot(title, years, minutes, info)):
 				best, bestScore = info, score
-		return self.movie(best["id"]) if best else None
+		return best
 
 	def _fitsSlot(self, title, years, minutes, info):
 		"""Czy film może być krótką audycją.

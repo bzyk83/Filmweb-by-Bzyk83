@@ -1,1 +1,1 @@
-- oceny krótkich filmów, na przykład "Epoka lodowcowa: Mamucia gwiazdka"
+- lepsze rozpoznawanie kolejnych części filmów, na przykład "Zasady walki 2 - Zdrada"

@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
-  "file": "enigma2-plugin-extensions-filmweb_1.5.1_all.ipk",
-  "sha256": "ab4f59898064f8bd059f9e8116b41ebe08464e6c238607a908111c57db2c0d5f",
-  "notes": "- oceny krótkich filmów, na przykład \"Epoka lodowcowa: Mamucia gwiazdka\""
+  "version": "1.5.2",
+  "file": "enigma2-plugin-extensions-filmweb_1.5.2_all.ipk",
+  "sha256": "1e9f43853c5f81622e325ab7d87888fece9378de87f1593b5d737b6d5ae069b8",
+  "notes": "- lepsze rozpoznawanie kolejnych części filmów, na przykład \"Zasady walki 2 - Zdrada\""
 }

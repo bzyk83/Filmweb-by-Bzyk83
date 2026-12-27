@@ -27,9 +27,11 @@ INFO = {
 	4: {"id": 4, "title": "Mamucia gwiazdka", "year": 2011, "type": "film"},
 	5: {"id": 5, "title": "Panorama", "year": 2020, "type": "film"},
 	6: {"id": 6, "title": "Sport", "year": 1976, "type": "film"},
+	7: {"id": 7, "title": "Zasady walki II - Zdrada", "originalTitle": "The Art of War II: Betrayal", "year": 2008, "type": "film"},
+	8: {"id": 8, "title": "Zasady walki 3: Kara", "originalTitle": "The Art of War III: Retribution", "year": 2009, "type": "film"},
 	3: {"id": 3, "title": "Rocky III", "originalTitle": "Rocky III", "year": 1982, "type": "film"},
 }
-SEARCH = {"Matrix": [628, 7603, 151046], "Znachor": [2, 1], "Rocky II": [3], "Mamucia gwiazdka": [4], "Panorama": [5], "Sport": [6]}
+SEARCH = {"Matrix": [628, 7603, 151046], "Znachor": [2, 1], "Rocky II": [3], "Rocky 3": [3], "Rocky 2": [3], "Zasady walki 2 - Zdrada": [3, 7], "Zasady walki 3 - Zdrada": [7], "zasady walki kara": [7, 8], "Zasady walki 3": [7, 8], "Mamucia gwiazdka": [4], "Panorama": [5], "Sport": [6]}
 DURATION = {4: 26, 5: 18, 6: None}
 
 
@@ -128,6 +130,21 @@ class FindTest(unittest.TestCase):
 		self.assertEqual(self.client.find("Panorama", "film dokumentalny, 2020", minutes=25).id, 5)
 		self.assertIsNone(self.client.find("Sport", minutes=10))
 		self.assertIsNone(self.client.find("Znachor", "Polska 1981", minutes=30))
+
+	def test_roman_numbers(self):
+		self.assertEqual(self.client.find("Zasady walki 2 - Zdrada", minutes=135).id, 7)
+		self.assertEqual(self.client.find("Rocky 3").id, 3)
+		self.assertIsNone(self.client.find("Rocky 2"))
+		self.assertIsNone(self.client.find("Zasady walki 3 - Zdrada"))
+		self.assertEqual(filmweb.similarity("Część I", "Część 1"), 1.0)
+		self.assertEqual(filmweb.normalize("Flip i Flap"), "flip i flap")
+
+	def test_number_confuses_search(self):
+		self.assertEqual(self.client.find("Zasady walki 3 - Kara", minutes=135).id, 8)
+
+	def test_missing_subtitle(self):
+		self.assertEqual(self.client.find("Zasady walki 3").id, 8)
+		self.assertIsNone(self.client.find("Zasady walki"))
 
 	def test_rejects_other_part_and_unknown(self):
 		self.assertIsNone(self.client.find("Rocky II"))
