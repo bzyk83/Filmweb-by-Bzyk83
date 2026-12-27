@@ -15,13 +15,13 @@ Wymaga OpenATV 7.0 lub nowszego.
 
 ## Zrzuty ekranu
 
-Ocena, okładka i opis:
+Ocena, wykres głosów, okładka i opis:
 
-![Okno wtyczki z oceną, okładką i opisem](screenshots/opis.jpg)
+![Okno wtyczki z oceną, wykresem, okładką i opisem](screenshots/opis.jpg)
 
-Wykres głosów, który można wyłączyć (zrzut z wersji 1.5):
+Wykres można wyłączyć w ustawieniach, wtedy mieści się więcej opisu:
 
-![Okno wtyczki z wykresem głosów](screenshots/wykres.jpg)
+![Okno wtyczki bez wykresu](screenshots/bez-wykresu.jpg)
 
 Najpopularniejsze opinie:
 
