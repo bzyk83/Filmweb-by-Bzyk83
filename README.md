@@ -30,6 +30,10 @@ Opinie przy wyłączonym wykresie:
 
 ![Okno wtyczki z opiniami bez wykresu](screenshots/opinie-bez-wykresu.jpg)
 
+Ocena w opisie audycji (przycisk INFO), kolor można wybrać w ustawieniach:
+
+![Opis audycji z oceną z Filmwebu](screenshots/info.jpg)
+
 Inne wyniki dla filmu (zielony przycisk):
 
 ![Lista innych wyników dla tytułu](screenshots/inne-wyniki.jpg)
