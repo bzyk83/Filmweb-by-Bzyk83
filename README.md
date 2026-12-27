@@ -43,6 +43,10 @@ Lista audycji kanału z EPG:
 
 ![Lista audycji kanału](screenshots/epg.jpg)
 
+Ocena filmu z dysku:
+
+![Okno wtyczki z oceną nagrania z dysku](screenshots/dysk.jpg)
+
 Menu:
 
 ![Menu wtyczki](screenshots/menu.jpg)
