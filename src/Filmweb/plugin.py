@@ -6,7 +6,7 @@ from enigma import eEPGCache, ePicLoad, ePoint, eServiceCenter, eServiceReferenc
 from twisted.internet.threads import deferToThread
 
 from Components.ActionMap import ActionMap
-from Components.config import ConfigDirectory, ConfigSelection, ConfigSubsection, ConfigYesNo, config
+from Components.config import ConfigDirectory, ConfigPassword, ConfigSelection, ConfigSubsection, ConfigYesNo, config
 from Components.Label import Label
 from Components.Pixmap import Pixmap
 from Components.ProgressBar import ProgressBar
@@ -27,6 +27,7 @@ from ServiceReference import ServiceReference
 
 from .disk import isInside, listMovies
 from .filmweb import FilmwebClient, FilmwebError, cleanTitle, downloadPoster, fileTitles, formatCount, formatRate, formatShare, isVideoFile
+from .imdb import ImdbClient, ImdbError
 from .updater import PACKAGE, UpdateError, downloadRelease, installedVersion, newerRelease
 from .version import VERSION
 
@@ -45,6 +46,7 @@ config.plugins.filmweb.summaryColor = ConfigSelection(default="00FFC200", choice
 ])
 config.plugins.filmweb.showCritics = ConfigYesNo(default=True)
 config.plugins.filmweb.showChart = ConfigYesNo(default=True)
+config.plugins.filmweb.omdbKey = ConfigPassword(default="", fixed_size=False)  # Zasłonięty, żeby klucz nie trafił na zrzuty ekranu.
 config.plugins.filmweb.movieFolder = ConfigDirectory(default=defaultMoviePath() or "/media/hdd/movie/")
 config.plugins.filmweb.checkUpdates = ConfigYesNo(default=True)
 
@@ -62,6 +64,7 @@ SKIPPED_GENRES = (2, 4)  # Rodzaje DVB: wiadomości i sport.
 NAME = "Filmweb by Bzyk83"
 
 client = FilmwebClient()
+imdb = ImdbClient()
 
 
 def eventDescription(event):
@@ -97,6 +100,22 @@ def colorize(widget, text):
 		return text
 
 
+def omdbKey():
+	return config.plugins.filmweb.omdbKey.value.strip()
+
+
+def findWithImdb(key, *request):
+	"""Film i jego ocena IMDb. Brak klucza albo błąd OMDb nie może zabrać oceny z Filmwebu."""
+	movie = client.find(*request)
+	rate = None
+	if movie and movie.rate and key:
+		try:
+			rate = imdb.rate(movie, key, lambda: [person.get("name") for person in client.details(movie.id).get("directors") or []])
+		except (ImdbError, FilmwebError) as err:
+			print("[Filmweb] %s" % err)
+	return movie, rate
+
+
 def startLookup(screen):
 	event = screen.event
 	if not event or not config.plugins.filmweb.showInEventView.value:
@@ -106,11 +125,12 @@ def startLookup(screen):
 	name = event.getEventName() or ""
 	token = screen.filmwebToken
 
-	def found(movie):
+	def found(result):
+		movie, imdbRate = result
 		# Okno mogło zostać zamknięte albo pokazuje już inną audycję.
 		if not movie or not movie.rate or screen.filmwebToken is not token:
 			return
-		summary = movie.summary(config.plugins.filmweb.showCritics.value)
+		summary = movie.summary(config.plugins.filmweb.showCritics.value, imdbRate)
 		widget = screen["epg_description"]
 		widget.setText(insertSummary(widget.getText(), name, colorize(widget, summary)))
 		if "FullDescription" in screen:
@@ -120,7 +140,7 @@ def startLookup(screen):
 	def failed(failure):
 		print("[Filmweb] '%s': %s" % (name, failure.getErrorMessage()))
 
-	deferToThread(client.find, name, eventDescription(event), event.getDuration() // 60).addCallback(found).addErrback(failed)
+	deferToThread(findWithImdb, omdbKey(), name, eventDescription(event), event.getDuration() // 60).addCallback(found).addErrback(failed)
 
 
 def patchEventView():
@@ -371,7 +391,7 @@ class FilmwebScreen(Screen):
 		if config.plugins.filmweb.checkUpdates.value:
 			self.run("update", self.updateFound, None, newerRelease)
 
-	def applySettings(self, *args):
+	def applySettings(self):
 		chart = config.plugins.filmweb.showChart.value
 		names = ["chartTitle", "description"] + ["%s%d" % (kind, note) for kind in ("note", "bar", "share") for note in range(1, 11)]
 		for name in names:
@@ -417,7 +437,7 @@ class FilmwebScreen(Screen):
 		def failed(failure):
 			print("[Filmweb] %s" % failure.getErrorMessage())
 			if onError and self.tokens.get(channel) is token:
-				known = failure.check(FilmwebError, UpdateError, DiskError)
+				known = failure.check(FilmwebError, UpdateError, DiskError, ImdbError)
 				onError(failure.getErrorMessage() if known else "Wystąpił błąd wtyczki.")
 
 		deferToThread(function, *args).addCallback(done).addErrback(failed)
@@ -709,7 +729,17 @@ class FilmwebScreen(Screen):
 			choice[1]()
 
 	def openSetup(self):
-		self.session.openWithCallback(self.applySettings, FilmwebSetup)
+		self.previousKey = omdbKey()
+		self.session.openWithCallback(self.settingsClosed, FilmwebSetup)
+
+	def settingsClosed(self, *args):
+		self.applySettings()
+		key = omdbKey()
+		if key and key != self.previousKey:
+			self.run("key", self.keyAccepted, self.showMessage, imdb.check, key)
+
+	def keyAccepted(self, _result):
+		self.showMessage("Klucz OMDb działa. Ocena IMDb pojawi się w opisie audycji obok oceny z Filmwebu.", error=False)
 
 	def updateFound(self, release):
 		if release:
@@ -725,6 +755,8 @@ class FilmwebScreen(Screen):
 			self.updateTimer.start(DIALOG_DELAY, True)
 
 	def showMessage(self, text, error=True):
+		if not self.execing:  # Na wierzchu jest inne okno, a Enigma2 nie pozwala wtedy otworzyć następnego.
+			return
 		self.session.open(MessageBox, text, MessageBox.TYPE_ERROR if error else MessageBox.TYPE_INFO, timeout=10)
 
 	def checkUpdate(self):

@@ -190,10 +190,12 @@ class Movie:
 	def fullTitle(self):
 		return "%s (%s)" % (self.title, self.year) if self.year else self.title
 
-	def summary(self, critics=True):
+	def summary(self, critics=True, imdbRate=None):
 		"""Jedna linia do opisu audycji."""
 		text = "Filmweb: "
-		text += "%s/10 (%s)" % (formatRate(self.rate), formatCount(self.count)) if self.rate else "brak ocen"
+		text += "%s/10" % formatRate(self.rate) if self.rate else "brak ocen"
+		if imdbRate:
+			text += ", IMDb: %s/10" % formatRate(imdbRate)
 		if critics and self.criticsRate:
 			text += ", krytycy %s/10" % formatRate(self.criticsRate)
 		return "%s - %s" % (text, self.fullTitle())

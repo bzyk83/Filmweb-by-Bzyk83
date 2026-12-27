@@ -4,6 +4,7 @@ Uruchomienie: python3 -m unittest discover tests
 Kształt odpowiedzi Filmwebu odpowiada zapisanym odpowiedziom z projektu b44x/filmweb-api (MIT).
 """
 import importlib
+import io
 import json
 import os
 import re
@@ -13,10 +14,11 @@ import time
 import types
 import unittest
 from unittest import mock
+from urllib.error import HTTPError
 from urllib.parse import unquote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
-from Filmweb import disk, filmweb, updater  # noqa: E402
+from Filmweb import disk, filmweb, imdb, updater  # noqa: E402
 from Filmweb.filmweb import FilmwebClient, FilmwebError, cleanTitle, fileTitles, formatCount, parseOpinions  # noqa: E402
 
 INFO = {
@@ -122,6 +124,52 @@ class TitleTest(unittest.TestCase):
 			self.assertEqual(fileTitles(name), expected)
 
 
+class ImdbTest(unittest.TestCase):
+	def setUp(self):
+		self.movie = FilmwebClient(fakeFetch).movie(628)
+		self.queries = []
+
+	def client(self, *answers):
+		answers = list(answers)
+
+		def fetch(query):
+			self.queries.append(query)
+			return answers.pop(0)
+		return imdb.ImdbClient(fetch)
+
+	def test_rate(self):
+		client = self.client({"Response": "True", "Title": "The Matrix", "Year": "1999", "imdbRating": "8.7"})
+		self.assertEqual([client.rate(self.movie, "k"), client.rate(self.movie, "k")], [8.7, 8.7])
+		self.assertEqual(self.queries, [{"t": "The Matrix", "type": "movie", "y": 1999, "apikey": "k"}])
+
+	def test_year_shift_and_wrong_film(self):
+		missing = {"Response": "False", "Error": "Movie not found!"}
+		shifted = {"Response": "True", "Title": "The Matrix", "Year": "1998", "imdbRating": "8.7"}
+		self.assertEqual(self.client(missing, shifted).rate(self.movie, "k"), 8.7)
+		other = {"Response": "True", "Title": "Inny film", "Year": "1999", "imdbRating": "3.0", "Director": "Lana Wachowski, Ktoś"}
+		self.assertIsNone(self.client(other, missing).rate(self.movie, "k", ["Jan Kot"]))
+		self.assertEqual(self.client(other).rate(self.movie, "k", lambda: ["Lana Wachowski"]), 3.0)
+		self.assertIsNone(self.client(dict(shifted, Year="2015"), dict(shifted, Year="2015")).rate(self.movie, "k"))
+		self.assertIsNone(self.client(dict(shifted, imdbRating="N/A")).rate(self.movie, "k"))
+
+	def test_key_errors(self):
+		for message, expected in (("Invalid API key!", "nie przyjął"), ("Request limit reached!", "limit")):
+			client = self.client({"Response": "False", "Error": message}, {"Response": "True"})
+			with self.assertRaisesRegex(imdb.ImdbError, expected):
+				client.rate(self.movie, "tajny")
+			self.assertIsNone(client.rate(self.movie, "tajny"))  # Bez kolejnego zapytania.
+			client.check("tajny")
+
+	def test_download_errors_hide_key(self):
+		error = HTTPError(imdb.API + "apikey=tajny", 401, "x", {}, io.BytesIO(b'{"Response":"False","Error":"Invalid API key!"}'))
+		with mock.patch.object(imdb, "urlopen", side_effect=error):
+			self.assertEqual(imdb.download({"apikey": "tajny"})["Error"], "Invalid API key!")
+		for error in (HTTPError(imdb.API + "apikey=tajny", 503, "x", {}, None), OSError("brak")):
+			with mock.patch.object(imdb, "urlopen", side_effect=error), self.assertRaises(imdb.ImdbError) as caught:
+				imdb.download({"apikey": "tajny"})
+			self.assertNotIn("tajny", str(caught.exception))
+
+
 class DiskTest(unittest.TestCase):
 	def test_list(self):
 		with tempfile.TemporaryDirectory() as root:
@@ -144,7 +192,8 @@ class FindTest(unittest.TestCase):
 	def test_film(self):
 		movie = self.client.find("Matrix", "film science fiction, USA 1999")
 		self.assertEqual(movie.id, 628)
-		self.assertEqual(movie.summary(), "Filmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)")
+		self.assertEqual(movie.summary(), "Filmweb: 7,6/10, krytycy 8,1/10 - Matrix (1999)")
+		self.assertEqual(movie.summary(imdbRate=8.7), "Filmweb: 7,6/10, IMDb: 8,7/10, krytycy 8,1/10 - Matrix (1999)")
 		self.assertNotIn("krytycy", movie.summary(critics=False))
 
 	def test_year_decides(self):
@@ -430,7 +479,7 @@ def loadPlugin():
 		"twisted.internet.threads": stub("threads", deferToThread=deferToThread),
 		"Components": stub("Components"),
 		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
-		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, ConfigDirectory=Value, ConfigSelection=lambda default, choices: Value(default), config=config),
+		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, ConfigDirectory=Value, ConfigPassword=lambda default, fixed_size: Value(default), ConfigSelection=lambda default, choices: Value(default), config=config),
 		"Components.Label": stub("l", Label=Widget),
 		"Components.Pixmap": stub("px", Pixmap=Widget),
 		"Components.ProgressBar": stub("pb", ProgressBar=Widget),
@@ -486,17 +535,34 @@ class PluginTest(unittest.TestCase):
 
 	def test_event_view(self):
 		text = self.show(Event("Matrix", "Film SF, USA 1999"))
-		self.assertEqual(text, "Matrix\nFilmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)\n\nFilm SF, USA 1999")
+		self.assertEqual(text, "Matrix\nFilmweb: 7,6/10, krytycy 8,1/10 - Matrix (1999)\n\nFilm SF, USA 1999")
 		self.assertTrue(self.view["FullDescription"].text.startswith("Filmweb: 7,6/10"))
 
 	def test_event_view_color(self):
 		self.view["epg_description"].getForegroundColor = lambda: 0x00EFEFEF
 		text = self.show(Event("Matrix", "Film SF, USA 1999"))
-		self.assertEqual(text, "Matrix\n\\c00FFC200Filmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)\\c00EFEFEF\n\nFilm SF, USA 1999")
+		self.assertEqual(text, "Matrix\n\\c00FFC200Filmweb: 7,6/10, krytycy 8,1/10 - Matrix (1999)\\c00EFEFEF\n\nFilm SF, USA 1999")
 		self.plugin.config.plugins.filmweb.summaryColor.value = "0050E050"
 		self.assertIn("\\c0050E050Filmweb: 7,6", self.show(Event("Matrix")))
 		self.plugin.config.plugins.filmweb.summaryColor.value = "skin"
 		self.assertNotIn("\\c", self.show(Event("Matrix")))
+
+	def test_event_view_imdb(self):
+		self.plugin.config.plugins.filmweb.omdbKey.value = " klucz "
+		self.plugin.imdb = imdb.ImdbClient(lambda query: {"Response": "True", "Title": "The Matrix", "Year": "1999", "imdbRating": "8.7"} if query["apikey"] == "klucz" else {})
+		self.assertIn("Filmweb: 7,6/10, IMDb: 8,7/10, krytycy", self.show(Event("Matrix")))
+		self.plugin.imdb = mock.Mock(rate=mock.Mock(side_effect=self.plugin.ImdbError("awaria")))
+		self.assertIn("Filmweb: 7,6/10, krytycy", self.show(Event("Matrix")))
+
+	def test_key_check(self):
+		screen = self.window("Matrix")
+		for answer, expected in (({"Response": "True"}, "działa"), ({"Response": "False", "Error": "Invalid API key!"}, "nie przyjął")):
+			self.plugin.imdb = imdb.ImdbClient(lambda query: answer)
+			screen.openSetup()
+			self.plugin.config.plugins.filmweb.omdbKey.value += "x"
+			screen.settingsClosed()
+			self.flush()
+			self.assertIn(expected, screen.session.open.call_args[0][1])
 
 	def test_event_view_skips(self):
 		for event in (Event("Matrix", duration=300), Event("Matrix", genres=[(2, 0, 0, 0)]), Event("Znachor", duration=1800)):
@@ -655,6 +721,8 @@ class PluginTest(unittest.TestCase):
 		screen.openSetup()
 		self.plugin.config.plugins.filmweb.showChart.value = False
 		screen.session.openWithCallback.call_args[0][0]()
+		self.flush()
+		screen.session.open.assert_not_called()
 		self.assertFalse(any(screen[name].visible for name in names))
 		screen = self.window("Matrix")
 		self.assertFalse(any(screen[name].visible for name in names))

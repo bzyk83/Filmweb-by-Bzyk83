@@ -9,9 +9,9 @@ Wtyczka Enigma2 dla OpenATV, która pokazuje oceny filmów i seriali z [filmweb.
 
 Wymaga OpenATV 7.0 lub nowszego.
 
-## Najnowsza wersja: 1.7
+## Najnowsza wersja: 1.8
 
-[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.7_all.ipk)
+[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.8_all.ipk)
 
 ## Zrzuty ekranu
 
@@ -82,6 +82,10 @@ Potem zrestartuj GUI. O nowej wersji wtyczka powie sama po otwarciu jej okna. Mo
 Wybierz **MENU > Filmy na dysku**, a potem film z listy. Folder ustawisz w **MENU > Ustawienia > Folder z filmami**. Ocenę otworzysz też z menu listy filmów OpenATV, pozycją „Ocena filmu z Filmwebu”.
 
 Tytuł i rok wtyczka odczytuje z danych nagrania albo z nazwy pliku. Najpewniej rozpoznaje nazwy z rokiem, na przykład `Matrix (1999).mkv`.
+
+## Ocena IMDb
+
+W opisie audycji obok oceny z Filmwebu może być też ocena IMDb. Potrzebny jest do tego własny, darmowy klucz z [omdbapi.com](https://www.omdbapi.com/apikey.aspx) (1000 zapytań dziennie). Wpisz go w **MENU > Ustawienia > Klucz OMDb**. Bez klucza wtyczka pokazuje tylko ocenę z Filmwebu.
 
 ## Uwagi
 

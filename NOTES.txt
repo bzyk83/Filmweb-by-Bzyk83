@@ -1,3 +1,2 @@
-- oceny filmów z dysku: MENU > Filmy na dysku
-- wybór folderu z filmami w ustawieniach
-- ocena także z menu listy filmów OpenATV
+- ocena IMDb w opisie audycji, po wpisaniu darmowego klucza OMDb w ustawieniach
+- krótsza linijka z oceną, bez liczby ocen
