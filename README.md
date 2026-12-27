@@ -15,9 +15,13 @@ Wymaga OpenATV 7.0 lub nowszego.
 
 ## Zrzuty ekranu
 
-Ocena, wykres głosów, okładka i opis:
+Ocena, okładka i opis:
 
-![Okno wtyczki z oceną, wykresem, okładką i opisem](screenshots/opis.jpg)
+![Okno wtyczki z oceną, okładką i opisem](screenshots/opis.jpg)
+
+Wykres głosów, który można wyłączyć (zrzut z wersji 1.5):
+
+![Okno wtyczki z wykresem głosów](screenshots/wykres.jpg)
 
 Najpopularniejsze opinie:
 
@@ -26,6 +30,14 @@ Najpopularniejsze opinie:
 Lista audycji kanału z EPG:
 
 ![Lista audycji kanału](screenshots/epg.jpg)
+
+Menu:
+
+![Menu wtyczki](screenshots/menu.jpg)
+
+Ustawienia:
+
+![Ustawienia wtyczki](screenshots/ustawienia.jpg)
 
 ## Instalacja
 
