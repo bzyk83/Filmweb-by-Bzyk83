@@ -43,6 +43,8 @@ POSTER_FILE = "/tmp/filmweb-poster.jpg"
 MIN_DURATION = 10 * 60  # s; przy krótszych audycjach nie dopisujemy oceny do opisu.
 SKIPPED_GENRES = (2, 4)  # Rodzaje DVB: wiadomości i sport.
 
+SUMMARY_COLOR = "00FFC200"  # Ten sam żółty co ocena w oknie wtyczki.
+
 NAME = "Filmweb by Bzyk83"
 
 client = FilmwebClient()
@@ -70,6 +72,14 @@ def insertSummary(text, name, summary):
 	return "%s\n\n%s" % (summary, text)
 
 
+def colorize(widget, text):
+	"""Koloruje tekst i wraca do koloru ze skórki. Starsze OpenATV (przed 7.6) go nie podaje, tam tekst zostaje zwykły."""
+	try:
+		return r"\c%s%s\c%08X" % (SUMMARY_COLOR, text, widget.getForegroundColor() & 0xFFFFFFFF)
+	except AttributeError:
+		return text
+
+
 def startLookup(screen):
 	event = screen.event
 	if not event or not config.plugins.filmweb.showInEventView.value:
@@ -84,9 +94,11 @@ def startLookup(screen):
 		if not movie or not movie.rate or screen.filmwebToken is not token:
 			return
 		summary = movie.summary(config.plugins.filmweb.showCritics.value)
-		screen["epg_description"].setText(insertSummary(screen["epg_description"].getText(), name, summary))
+		widget = screen["epg_description"]
+		widget.setText(insertSummary(widget.getText(), name, colorize(widget, summary)))
 		if "FullDescription" in screen:
-			screen["FullDescription"].setText("%s\n\n%s" % (summary, screen["FullDescription"].getText()))
+			widget = screen["FullDescription"]
+			widget.setText("%s\n\n%s" % (colorize(widget, summary), widget.getText()))
 
 	def failed(failure):
 		print("[Filmweb] '%s': %s" % (name, failure.getErrorMessage()))

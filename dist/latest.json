@@ -1,6 +1,6 @@
 {
-  "version": "1.6.1",
-  "file": "enigma2-plugin-extensions-filmweb_1.6.1_all.ipk",
-  "sha256": "f055dc317e99041af22b064b54cb198ebbe103576eb0455b3f253aa4cf3342a1",
-  "notes": "- przy wyłączonym wykresie opis jest wyżej i mieści więcej tekstu"
+  "version": "1.6.2",
+  "file": "enigma2-plugin-extensions-filmweb_1.6.2_all.ipk",
+  "sha256": "25e7cfa38b4cf31713df0ed6d48130325c2591a2b1a319bc9b1cf7ecd203857a",
+  "notes": "- żółta linijka z oceną w opisie audycji"
 }

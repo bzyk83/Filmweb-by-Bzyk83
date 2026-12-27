@@ -437,6 +437,11 @@ class PluginTest(unittest.TestCase):
 		self.assertEqual(text, "Matrix\nFilmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)\n\nFilm SF, USA 1999")
 		self.assertTrue(self.view["FullDescription"].text.startswith("Filmweb: 7,6/10"))
 
+	def test_event_view_color(self):
+		self.view["epg_description"].getForegroundColor = lambda: 0x00EFEFEF
+		text = self.show(Event("Matrix", "Film SF, USA 1999"))
+		self.assertEqual(text, "Matrix\n\\c00FFC200Filmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)\\c00EFEFEF\n\nFilm SF, USA 1999")
+
 	def test_event_view_skips(self):
 		for event in (Event("Matrix", duration=300), Event("Matrix", genres=[(2, 0, 0, 0)]), Event("Znachor", duration=1800)):
 			self.assertNotIn("Filmweb", self.show(event))

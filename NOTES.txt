@@ -1,1 +1,1 @@
-- przy wyłączonym wykresie opis jest wyżej i mieści więcej tekstu
+- żółta linijka z oceną w opisie audycji
