@@ -81,6 +81,8 @@ Potem zrestartuj GUI. O nowej wersji wtyczka powie sama po otwarciu jej okna. Mo
 
 Wybierz **MENU > Filmy na dysku**, a potem film z listy. Folder ustawisz w **MENU > Ustawienia > Folder z filmami**. Ocenę otworzysz też z menu listy filmów OpenATV, pozycją „Ocena filmu z Filmwebu”.
 
+Możesz też przypisać ocenę do jednego przycisku. Na liście filmów OpenATV naciśnij **MENU > Ustawienia...**, znajdź wśród ustawień przycisków wybrany kolor (na przykład długie naciśnięcie żółtego), ustaw „Ocena filmu z Filmwebu” i zapisz.
+
 Tytuł i rok wtyczka odczytuje z danych nagrania albo z nazwy pliku. Najpewniej rozpoznaje nazwy z rokiem, na przykład `Matrix (1999).mkv`.
 
 ## Ocena IMDb
