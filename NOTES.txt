@@ -1,1 +1,1 @@
-- żółta linijka z oceną w opisie audycji
+- wybór koloru oceny w opisie audycji (MENU > Ustawienia)

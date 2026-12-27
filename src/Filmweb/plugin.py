@@ -6,7 +6,7 @@ from enigma import eEPGCache, ePicLoad, ePoint, eTimer
 from twisted.internet.threads import deferToThread
 
 from Components.ActionMap import ActionMap
-from Components.config import ConfigSubsection, ConfigYesNo, config
+from Components.config import ConfigSelection, ConfigSubsection, ConfigYesNo, config
 from Components.Label import Label
 from Components.Pixmap import Pixmap
 from Components.ProgressBar import ProgressBar
@@ -29,6 +29,17 @@ from .version import VERSION
 
 config.plugins.filmweb = ConfigSubsection()
 config.plugins.filmweb.showInEventView = ConfigYesNo(default=True)
+config.plugins.filmweb.summaryColor = ConfigSelection(default="00FFC200", choices=[
+	("00FFC200", "żółty"),  # Ten sam co ocena w oknie wtyczki.
+	("00FF8000", "pomarańczowy"),
+	("00FF5050", "czerwony"),
+	("00FF80C0", "różowy"),
+	("0050E050", "zielony"),
+	("0040D0FF", "błękitny"),
+	("006090FF", "niebieski"),
+	("00FFFFFF", "biały"),
+	("skin", "jak reszta opisu"),
+])
 config.plugins.filmweb.showCritics = ConfigYesNo(default=True)
 config.plugins.filmweb.showChart = ConfigYesNo(default=True)
 config.plugins.filmweb.checkUpdates = ConfigYesNo(default=True)
@@ -42,8 +53,6 @@ MAX_CAST = 20
 POSTER_FILE = "/tmp/filmweb-poster.jpg"
 MIN_DURATION = 10 * 60  # s; przy krótszych audycjach nie dopisujemy oceny do opisu.
 SKIPPED_GENRES = (2, 4)  # Rodzaje DVB: wiadomości i sport.
-
-SUMMARY_COLOR = "00FFC200"  # Ten sam żółty co ocena w oknie wtyczki.
 
 NAME = "Filmweb by Bzyk83"
 
@@ -74,8 +83,11 @@ def insertSummary(text, name, summary):
 
 def colorize(widget, text):
 	"""Koloruje tekst i wraca do koloru ze skórki. Starsze OpenATV (przed 7.6) go nie podaje, tam tekst zostaje zwykły."""
+	color = config.plugins.filmweb.summaryColor.value
+	if color == "skin":
+		return text
 	try:
-		return r"\c%s%s\c%08X" % (SUMMARY_COLOR, text, widget.getForegroundColor() & 0xFFFFFFFF)
+		return r"\c%s%s\c%08X" % (color, text, widget.getForegroundColor() & 0xFFFFFFFF)
 	except AttributeError:
 		return text
 

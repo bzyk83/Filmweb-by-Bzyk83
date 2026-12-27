@@ -1,6 +1,6 @@
 {
-  "version": "1.6.2",
-  "file": "enigma2-plugin-extensions-filmweb_1.6.2_all.ipk",
-  "sha256": "25e7cfa38b4cf31713df0ed6d48130325c2591a2b1a319bc9b1cf7ecd203857a",
-  "notes": "- żółta linijka z oceną w opisie audycji"
+  "version": "1.6.3",
+  "file": "enigma2-plugin-extensions-filmweb_1.6.3_all.ipk",
+  "sha256": "b44bdc87b000f5f413af324ca7c736f5e28292d6ff13289c64bd07de1c099110",
+  "notes": "- wybór koloru oceny w opisie audycji (MENU > Ustawienia)"
 }

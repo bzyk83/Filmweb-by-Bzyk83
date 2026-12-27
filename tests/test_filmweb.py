@@ -380,7 +380,7 @@ def loadPlugin():
 		"twisted.internet.threads": stub("threads", deferToThread=deferToThread),
 		"Components": stub("Components"),
 		"Components.ActionMap": stub("a", ActionMap=lambda *args: args),
-		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, config=config),
+		"Components.config": stub("c", ConfigSubsection=Node, ConfigYesNo=Value, ConfigSelection=lambda default, choices: Value(default), config=config),
 		"Components.Label": stub("l", Label=Widget),
 		"Components.Pixmap": stub("px", Pixmap=Widget),
 		"Components.ProgressBar": stub("pb", ProgressBar=Widget),
@@ -441,6 +441,10 @@ class PluginTest(unittest.TestCase):
 		self.view["epg_description"].getForegroundColor = lambda: 0x00EFEFEF
 		text = self.show(Event("Matrix", "Film SF, USA 1999"))
 		self.assertEqual(text, "Matrix\n\\c00FFC200Filmweb: 7,6/10 (872 tys. ocen), krytycy 8,1/10 - Matrix (1999)\\c00EFEFEF\n\nFilm SF, USA 1999")
+		self.plugin.config.plugins.filmweb.summaryColor.value = "0050E050"
+		self.assertIn("\\c0050E050Filmweb: 7,6", self.show(Event("Matrix")))
+		self.plugin.config.plugins.filmweb.summaryColor.value = "skin"
+		self.assertNotIn("\\c", self.show(Event("Matrix")))
 
 	def test_event_view_skips(self):
 		for event in (Event("Matrix", duration=300), Event("Matrix", genres=[(2, 0, 0, 0)]), Event("Znachor", duration=1800)):

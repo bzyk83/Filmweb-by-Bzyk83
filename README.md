@@ -8,9 +8,9 @@ Wtyczka Enigma2 dla OpenATV, która pokazuje oceny filmów i seriali z [filmweb.
 
 Wymaga OpenATV 7.0 lub nowszego.
 
-## Najnowsza wersja: 1.6.2
+## Najnowsza wersja: 1.6.3
 
-[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.6.2_all.ipk)
+[Pobierz paczkę .ipk](dist/enigma2-plugin-extensions-filmweb_1.6.3_all.ipk)
 
 ## Zrzuty ekranu
 
@@ -66,7 +66,7 @@ Potem zrestartuj GUI. O nowej wersji wtyczka powie sama po otwarciu jej okna. Mo
 | lewo, prawo | poprzednia i następna audycja na kanale |
 | EPG | lista audycji kanału |
 | góra, dół | przewijanie |
-| MENU | program kanału, ustawienia (między innymi wyłączenie wykresu) i aktualizacja |
+| MENU | program kanału, ustawienia (między innymi wykres i kolor oceny w opisie audycji) i aktualizacja |
 
 ## Uwagi
 
