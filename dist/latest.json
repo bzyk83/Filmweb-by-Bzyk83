@@ -1,6 +1,6 @@
 {
-  "version": "1.9",
-  "file": "enigma2-plugin-extensions-filmweb_1.9_all.ipk",
-  "sha256": "d139a88306e3220367176aa2f9793f3585917a5b035f1efaaf7300057b344620",
-  "notes": "- ocena serialu po nazwie folderu: zielony przycisk na liście „Filmy na dysku”\n- przycisk przypisany do wtyczki na liście filmów OpenATV działa też na folderach\n- odcinki bez tytułu w nazwie (np. 01.mkv w folderze Sezon 1) dostają ocenę serialu"
+  "version": "1.10",
+  "file": "enigma2-plugin-extensions-filmweb_1.10_all.ipk",
+  "sha256": "80829bafa6a51338d5387011f3564c4494a41a7e6de853c64c564e042c727e1d",
+  "notes": "- nowa zakładka „Gdzie obejrzeć”: emisje w TV, serwisy VOD z cenami i informacja o kinach\n- niebieski przycisk przełącza opis, opinie i miejsca, w których można obejrzeć film"
 }

@@ -1,3 +1,2 @@
-- ocena serialu po nazwie folderu: zielony przycisk na liście „Filmy na dysku”
-- przycisk przypisany do wtyczki na liście filmów OpenATV działa też na folderach
-- odcinki bez tytułu w nazwie (np. 01.mkv w folderze Sezon 1) dostają ocenę serialu
+- nowa zakładka „Gdzie obejrzeć”: emisje w TV, serwisy VOD z cenami i informacja o kinach
+- niebieski przycisk przełącza opis, opinie i miejsca, w których można obejrzeć film

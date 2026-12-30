@@ -57,16 +57,35 @@ CAST = """<div class="castRoleListElement__header"><a href="/person/x" data-pers
 <div class="castRoleListElement__header"><a href="/person/z" data-person-source>Jan Kot</a><div class="castRoleListElement__roles"></div></div>"""
 
 
+CHANNELS = [{"id": 3, "name": "Polsat"}, {"id": 4, "name": "TVN"}]
+PROVIDERS = [
+	{"id": 2, "displayName": "Netflix", "order": 1, "abonaments": "3700,5500"},
+	{"id": 7, "displayName": "TVP VOD", "order": 7, "abonaments": "1299"},
+	{"id": 6, "displayName": "Player", "order": 6},
+	{"id": 11, "displayName": "Chili", "order": 30},
+]
+
+
 def fakeFetch(url):
 	if url.endswith("/cast/actors"):
 		return CAST
 	if url.endswith("/opinie"):
 		return PAGE
+	if re.search(r"/film/x-1-\d+$", url):
+		return '<a class="availabilityInfoButton inverted" data-type="cinema">'
 	data = fakeApi(url[len(filmweb.API):])
 	return None if data is None else json.dumps(data)
 
 
 def fakeApi(path):
+	if path == "/channels":
+		return CHANNELS
+	if path == "/vod/providers/list":
+		return PROVIDERS
+	if path.endswith("/tv"):
+		return [{"channel": 3, "zonedStartTime": "2099-01-03T15:15:00+01:00"}] if "/628/" in path else []
+	if path.startswith("/vod/film/"):
+		return [{"vodProvider": 2, "start": "2020-01-01T00:00:00"}] if "/628/" in path else []
 	if path.startswith("/live/search?query="):
 		ids = SEARCH.get(unquote(path.split("=", 1)[1]), [])
 		return {"total": len(ids), "searchHits": [{"id": i, "type": INFO[i]["type"], "matchedTitle": INFO[i]["title"]} for i in ids]}
@@ -306,6 +325,48 @@ class FindTest(unittest.TestCase):
 			("Zdrajca", 9, 44, "2026-03-13", None),
 			("BezOceny", 0, 44, "2026-03-13", "Dobre"),
 		])
+
+
+class AvailabilityTest(unittest.TestCase):
+	def pay(self, kind, price=0, currency=0):
+		return {"currency": currency, "price": price, kind: True}
+
+	def test_offers(self):
+		now = time.mktime((2026, 12, 30, 12, 0, 0, 0, 0, -1))
+		items = [
+			{"vodProvider": 11, "start": "2021-04-27T14:16:15", "payments": [self.pay("buy", 3990), self.pay("rent", 990), self.pay("rent", 690), self.pay("buy", 100, currency=1)]},
+			{"vodProvider": 2, "start": "2021-04-27T14:16:15"},
+			{"vodProvider": 7, "start": "2010-04-13T15:00:00", "end": "2120-04-13T14:36:01", "payments": [self.pay("subscription", 1299), self.pay("free")]},
+			{"vodProvider": 6, "start": "2010-04-13T15:00:00", "end": "2026-12-29T23:59:00", "payments": [self.pay("rent", 1000)]},  # Wygasła.
+			{"vodProvider": 6, "start": "2027-01-15T00:00:00"},
+			{"vodProvider": 999, "start": "2021-04-27T14:16:15"},
+		]
+		offers = filmweb.parseOffers(items, PROVIDERS, now)
+		self.assertEqual([filmweb.formatOffer(offer) for offer in offers], [
+			"TVP VOD - za darmo, w abonamencie",
+			"Netflix - w abonamencie",
+			"Chili - wypożyczenie od 6,90 zł, zakup od 39,90 zł",
+			"Player (od 15.01.2027)",
+		])
+
+	def test_broadcasts(self):
+		now = time.mktime((2026, 12, 30, 12, 0, 0, 0, 0, -1))
+
+		def item(channel, seconds):
+			return {"channel": channel, "zonedStartTime": filmweb.datetime.fromtimestamp(now + seconds).astimezone().isoformat()}
+		broadcasts = filmweb.parseBroadcasts([item(4, 86400), item(3, 3600), item(3, -60), {"channel": 3, "zonedStartTime": None}], CHANNELS, now)
+		self.assertEqual([filmweb.formatBroadcast(broadcast, now) for broadcast in broadcasts], ["dziś, 13:00 - Polsat", "czw. 31.12, 12:00 - TVN"])
+		text = filmweb.formatAvailability(filmweb.Availability(broadcasts * 6, []), now)
+		self.assertTrue(text.endswith("i kolejne emisje: 2"))
+
+	def test_client(self):
+		client = FilmwebClient(fakeFetch)
+		old = client.availability(client.movie(628))
+		self.assertEqual(([b.channel for b in old.broadcasts], [o.name for o in old.offers], old.inCinemas), (["Polsat"], ["Netflix"], False))
+		movie = client.movie(1)
+		movie.year = time.localtime().tm_year
+		self.assertIn("W kinach", filmweb.formatAvailability(client.availability(movie), time.time()))
+		self.assertFalse(filmweb.isInCinemas('<a class="availabilityInfoButton " data-type="vod">'))
 
 
 class UpdaterTest(unittest.TestCase):
@@ -661,11 +722,21 @@ class PluginTest(unittest.TestCase):
 		self.assertTrue(text.startswith("7/10  Jan & Ola  (2026-03-13, polubienia: 44)\nKlasyka"))
 		self.assertIn("9/10  Zdrajca  (2026-03-13, polubienia: 44)\n[Opinia zdradza", text)
 		self.assertIn("bez oceny  BezOceny", text)
+		self.assertEqual(screen["key_blue"].text, "Gdzie obejrzeć")
+		screen.switchTab()
+		self.flush()
+		self.assertIn("Polsat\n\nW internecie\nNetflix - w abonamencie", screen["description"].text)
 		screen.switchTab()
 		self.assertTrue(screen["description"].text.startswith("Neo (Keanu"))
+		screen.openMenu()
+		choices = dict(screen.session.openWithCallback.call_args[1]["list"])
+		screen.menuChosen(("Gdzie obejrzeć", choices["Gdzie obejrzeć"]))
+		self.flush()
+		self.assertIn("Netflix", screen["description"].text)
 		screen.switchTab()
-		screen.switchTab()
-		self.flush()  # Opinie przyszły po powrocie do opisu.
+		for _press in range(3):
+			screen.switchTab()
+		self.flush()  # Odpowiedzi przyszły po powrocie do opisu.
 		self.assertTrue(screen["description"].text.startswith("Neo (Keanu"))
 
 	def test_poster(self):

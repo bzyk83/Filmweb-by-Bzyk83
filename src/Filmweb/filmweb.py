@@ -11,10 +11,11 @@ import json
 import re
 import unicodedata
 from collections import OrderedDict
+from datetime import datetime
 from difflib import SequenceMatcher
 from html import unescape
 from threading import Lock
-from time import time
+from time import localtime, strftime, time
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -266,6 +267,111 @@ def parseOpinions(page):
 	return opinions
 
 
+# --- Gdzie obejrzeć ---------------------------------------------------------
+
+WEEKDAYS = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "nd.")
+MAX_BROADCASTS = 10
+# Sposób dostępu z odpowiedzi Filmwebu, od najtańszego: pole, opis i czy podawać cenę.
+# Ceny abonamentów są pominięte, bo to różne pakiety, a nie cena tego filmu.
+ACCESS = (("free", "za darmo", False), ("subscription", "w abonamencie", False), ("rent", "wypożyczenie", True), ("buy", "zakup", True))
+
+
+class Broadcast:
+	def __init__(self, begin, channel):
+		self.begin = begin
+		self.channel = channel
+
+
+class Offer:
+	"""Film w jednym serwisie VOD."""
+
+	def __init__(self, provider, begin=0):
+		self.name = provider.get("displayName") or provider.get("name") or "?"
+		self.order = provider.get("order") or 999
+		self.begin = begin  # 0, gdy film jest już dostępny.
+		self.access = {}  # Rodzaj dostępu: najniższa cena w groszach albo None.
+
+
+class Availability:
+	def __init__(self, broadcasts, offers, inCinemas=False):
+		self.broadcasts = broadcasts
+		self.offers = offers
+		self.inCinemas = inCinemas
+
+
+def _timestamp(text):
+	try:
+		return datetime.fromisoformat(text).timestamp()
+	except (TypeError, ValueError, OverflowError, OSError):
+		return 0
+
+
+def parseBroadcasts(items, channels, now):
+	"""Przyszłe emisje od najbliższej."""
+	names = {channel.get("id"): channel.get("name") for channel in channels or []}
+	broadcasts = [Broadcast(_timestamp(item.get("zonedStartTime")), names.get(item.get("channel")) or "?") for item in items or []]
+	return sorted((item for item in broadcasts if item.begin > now), key=lambda item: (item.begin, item.channel))
+
+
+def parseOffers(items, providers, now):
+	"""Serwisy z filmem: najpierw darmowe i abonamenty, potem wypożyczalnie; bez ofert, które już wygasły."""
+	providers = {provider.get("id"): provider for provider in providers or []}
+	offers = {}
+	for item in items or []:
+		provider = providers.get(item.get("vodProvider"))
+		if not provider or 0 < _timestamp(item.get("end")) < now:
+			continue
+		begin = _timestamp(item.get("start"))
+		begin = begin if begin > now else 0
+		offer = offers.setdefault((provider["id"], begin), Offer(provider, begin))
+		payments = item.get("payments") or []
+		for payment in payments:
+			for kind, _label, priced in ACCESS:
+				if payment.get(kind):
+					price = payment.get("price") if priced and not payment.get("currency") else None  # Waluta 0 albo brak to złotówki.
+					prices = [value for value in (price, offer.access.get(kind)) if value]
+					offer.access[kind] = min(prices) if prices else None
+		if not payments and provider.get("abonaments"):  # Np. Netflix i Disney+ nie mają osobnej ceny za film.
+			offer.access.setdefault("subscription", None)
+	kinds = [kind for kind, _label, _priced in ACCESS]
+	return sorted(offers.values(), key=lambda offer: (offer.begin, min([kinds.index(kind) for kind in offer.access] or [len(kinds)]), offer.order))
+
+
+def isInCinemas(page):
+	"""Na stronie filmu, który jest w kinach, jest przycisk "W kinach"."""
+	return bool(re.search(r'class="availabilityInfoButton[^>]*data-type="cinema"', page))
+
+
+def formatOffer(offer):
+	access = []
+	for kind, label, _priced in ACCESS:
+		if kind in offer.access:
+			price = offer.access[kind]
+			access.append("%s od %s zł" % (label, ("%.2f" % (price / 100.0)).replace(".", ",")) if price else label)
+	text = "%s - %s" % (offer.name, ", ".join(access)) if access else offer.name
+	return "%s (od %s)" % (text, strftime("%d.%m.%Y", localtime(offer.begin))) if offer.begin else text
+
+
+def formatBroadcast(broadcast, now):
+	begin = localtime(broadcast.begin)
+	day = "dziś" if begin[:3] == localtime(now)[:3] else "%s %s" % (WEEKDAYS[begin.tm_wday], strftime("%d.%m", begin))
+	return "%s, %s - %s" % (day, strftime("%H:%M", begin), broadcast.channel)
+
+
+def formatAvailability(availability, now):
+	parts = []
+	if availability.inCinemas:
+		parts.append("W kinach\nFilmweb podaje seanse w kinach. Listę kin znajdziesz na stronie filmu.")
+	if availability.broadcasts:
+		lines = [formatBroadcast(broadcast, now) for broadcast in availability.broadcasts[:MAX_BROADCASTS]]
+		if len(availability.broadcasts) > MAX_BROADCASTS:
+			lines.append("i kolejne emisje: %d" % (len(availability.broadcasts) - MAX_BROADCASTS))
+		parts.append("W telewizji\n%s" % "\n".join(lines))
+	if availability.offers:
+		parts.append("W internecie\n%s" % "\n".join(formatOffer(offer) for offer in availability.offers))
+	return "\n\n".join(parts) or "Filmweb nie podaje teraz żadnego miejsca, w którym można to obejrzeć."
+
+
 # --- Klient -----------------------------------------------------------------
 
 def downloadBytes(url):
@@ -357,6 +463,24 @@ class FilmwebClient:
 	def opinions(self, movieId, kind="film"):
 		"""Najpopularniejsze opinie. Nie ma ich w API, więc pochodzą ze strony tytułu."""
 		return self._cached("%s/%s/x-1-%d/opinie" % (SITE, kind, movieId), parseOpinions) or []
+
+	def availability(self, movie):
+		"""Emisje w TV, serwisy VOD i kina."""
+		now = time()
+		broadcasts = self._get("/film/%d/tv" % movie.id)
+		offers = self._get("/vod/film/%d/providers/list" % movie.id)
+		inCinemas = False
+		if movie.type == "film" and (movie.year or 0) >= localtime(now).tm_year - 1:
+			# Tej informacji nie ma w API, a strona jest duża, więc pobieramy ją tylko dla nowych filmów.
+			try:
+				inCinemas = bool(self._cached("%s/film/x-1-%d" % (SITE, movie.id), isInCinemas))
+			except FilmwebError as err:
+				print("[Filmweb] %s" % err)
+		return Availability(
+			parseBroadcasts(broadcasts, self._get("/channels") if broadcasts else [], now),
+			parseOffers(offers, self._get("/vod/providers/list") if offers else [], now),
+			inCinemas,
+		)
 
 	def find(self, name, description="", minutes=0):
 		"""Najlepiej pasujący tytuł albo None. minutes to długość audycji, 0 oznacza nieznaną."""

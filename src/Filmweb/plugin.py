@@ -27,7 +27,7 @@ from Screens.VirtualKeyBoard import VirtualKeyBoard
 from ServiceReference import ServiceReference
 
 from .disk import isInside, listMovies, pathRequests, pathTitle
-from .filmweb import FilmwebClient, FilmwebError, cleanTitle, downloadPoster, formatCount, formatRate, formatShare, isVideoFile
+from .filmweb import WEEKDAYS, FilmwebClient, FilmwebError, cleanTitle, downloadPoster, formatAvailability, formatCount, formatRate, formatShare, isVideoFile
 from .imdb import ImdbClient, ImdbError
 from .updater import PACKAGE, UpdateError, downloadRelease, installedVersion, newerRelease
 from .version import VERSION
@@ -55,7 +55,6 @@ LOOKUP_DELAY = 600  # ms; przy szybkim przeglądaniu EPG nie pytamy o każdą au
 DIALOG_DELAY = 1000  # ms; tyle czekamy z pytaniem o aktualizację, gdy otwarte jest inne okno.
 BROWSE_DELAY = 400  # ms; to samo przy przechodzeniu między audycjami w oknie wtyczki.
 EPG_RANGE = 48 * 60  # min
-WEEKDAYS = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "nd.")
 SYSTEM_FOLDERS = ["/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/run", "/sbin", "/sys", "/tmp", "/usr", "/var"]
 MAX_CAST = 20
 POSTER_FILE = "/tmp/filmweb-poster.jpg"
@@ -382,7 +381,7 @@ class FilmwebScreen(Screen):
 		self.lastResult = None
 		self.picLoad = None
 		self.infoText = ""
-		self.opinionsShown = False
+		self.tab = "info"  # Zakładka: "info", "opinions" albo "watch".
 		self["event"] = Label()
 		self["title"] = Label(self.query)
 		self["subtitle"] = Label()
@@ -682,7 +681,7 @@ class FilmwebScreen(Screen):
 
 	def showExtras(self, result):
 		self.infoText = self.formatInfo(self.lastResult[1], *result)
-		if not self.opinionsShown:
+		if self.tab == "info":
 			self.setInfo(self.infoText)
 
 	@staticmethod
@@ -704,23 +703,37 @@ class FilmwebScreen(Screen):
 
 	# Zakładki
 
-	def showInfo(self):
-		self.tokens.pop("opinions", None)
-		self.opinionsShown = False
-		self["tab"].setText("Opis i obsada  (góra/dół: przewijanie)")
-		self["key_blue"].setText("Opinie")
-		self.setInfo(self.infoText)
+	def selectTab(self, tab, title, nextTitle, text):
+		self.tokens.pop("tab", None)  # Odpowiedź dla poprzedniej zakładki już się nie liczy.
+		self.tab = tab
+		self["tab"].setText("%s  (góra/dół: przewijanie)" % title)
+		self["key_blue"].setText(nextTitle)
+		self.setInfo(text)
 
 	def switchTab(self):
-		if self.opinionsShown:
+		"""Niebieski przycisk: opis, opinie, gdzie obejrzeć i znowu opis."""
+		if self.tab == "watch":
 			self.showInfo()
 		elif self.lastResult:
-			movie = self.lastResult[0]
-			self.opinionsShown = True
-			self["tab"].setText("Najpopularniejsze opinie  (góra/dół: przewijanie)")
-			self["key_blue"].setText("Opis")
-			self.setInfo("Pobieram opinie...")
-			self.run("opinions", self.showOpinions, self.setInfo, client.opinions, movie.id, movie.type)
+			if self.tab == "info":
+				self.openOpinions()
+			else:
+				self.openWatch()
+
+	def showInfo(self):
+		self.selectTab("info", "Opis i obsada", "Opinie", self.infoText)
+
+	def openOpinions(self):
+		movie = self.lastResult[0]
+		self.selectTab("opinions", "Najpopularniejsze opinie", "Gdzie obejrzeć", "Pobieram opinie...")
+		self.run("tab", self.showOpinions, self.setInfo, client.opinions, movie.id, movie.type)
+
+	def openWatch(self):
+		self.selectTab("watch", "Gdzie obejrzeć", "Opis", "Sprawdzam, gdzie można to obejrzeć...")
+		self.run("tab", self.showWatch, self.setInfo, client.availability, self.lastResult[0])
+
+	def showWatch(self, availability):
+		self.setInfo(formatAvailability(availability, time()))
 
 	def showOpinions(self, opinions):
 		self.setInfo(formatOpinions(opinions))
@@ -768,6 +781,8 @@ class FilmwebScreen(Screen):
 		choices = [("Filmy na dysku", self.openDisk), ("Ustawienia", self.openSetup), ("Sprawdź aktualizację", self.checkUpdate)]
 		if self.programmes:
 			choices.insert(0, ("Program kanału", self.chooseProgramme))
+		if self.lastResult:
+			choices.insert(0, ("Gdzie obejrzeć", self.openWatch))
 		self.session.openWithCallback(self.menuChosen, ChoiceBox, title="%s %s" % (NAME, VERSION), list=choices)
 
 	def menuChosen(self, choice):
