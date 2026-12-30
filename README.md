@@ -32,6 +32,10 @@ Opinie przy wyłączonym wykresie:
 
 ![Okno wtyczki z opiniami bez wykresu](screenshots/opinie-bez-wykresu.jpg)
 
+Gdzie obejrzeć film: w telewizji i w serwisach VOD:
+
+![Okno wtyczki z listą miejsc, gdzie można obejrzeć film](screenshots/gdzie-obejrzec.jpg)
+
 Oceny z Filmwebu i IMDb w opisie audycji (przycisk INFO). Kolor można wybrać w ustawieniach, a ocena IMDb wymaga [klucza OMDb](#ocena-imdb):
 
 ![Opis audycji z oceną z Filmwebu i IMDb](screenshots/info.jpg)
